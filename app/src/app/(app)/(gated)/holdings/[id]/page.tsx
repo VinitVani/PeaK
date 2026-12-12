@@ -3,8 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DrawdownChart, type DrawdownPoint } from "@/components/charts/drawdown-chart";
 import { HoldingHistory } from "@/components/charts/holding-history";
+import { DangerForm } from "@/components/danger-form";
 import { CountUp, Reveal } from "@/components/motion";
 import { Badge, Delta, Figure, FigureRow, LinkButton, PageHeader, Section, Td, Th } from "@/components/ui";
+import { setHoldingActive } from "@/lib/actions";
 import { readHoldingDaily, readHoldingPeaks } from "@/lib/daily";
 import { pageConn } from "@/lib/db";
 import { applyLivePrices, holdingRollingXirr, type EntryRow } from "@/lib/finance";
@@ -121,7 +123,17 @@ export default async function HoldingDossierPage({ params }: PageProps<"/holding
             {!holding.isActive && <Badge>Archived</Badge>}
           </span>
         }
-        action={<LinkButton href={`/holdings/${holding.id}/edit`} variant="secondary">Edit holding</LinkButton>}
+        action={
+          <>
+            <LinkButton href={`/holdings/${holding.id}/edit`} variant="secondary">Edit holding</LinkButton>
+            <DangerForm
+              action={setHoldingActive.bind(null, conn.profile.id, holding.id, !holding.isActive)}
+              confirmText={holding.isActive ? `Archive "${holding.name}"? It will be hidden from new monthly updates; its history is kept.` : `Restore "${holding.name}"?`}
+              label={holding.isActive ? "Archive" : "Restore"}
+              variant="ghost"
+            />
+          </>
+        }
         figures={
           summary ? (
             <FigureRow>
@@ -228,7 +240,7 @@ export default async function HoldingDossierPage({ params }: PageProps<"/holding
           {entries.length === 0 ? (
             <p className="text-[13.5px] text-ink-2">
               Nothing recorded yet — add this holding&apos;s value in a{" "}
-              <Link href="/snapshots" className="text-accent hover:underline rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+              <Link href="/history" className="text-accent hover:underline rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
                 monthly update
               </Link>
               .

@@ -66,14 +66,14 @@ export function buildAlerts(i: AlertInputs): Alert[] {
     for (const p of i.cache.values()) if (p.successAt && (!newest || p.successAt > newest)) newest = p.successAt;
     const failing = Array.from(i.cache.values()).filter((p) => p.error).length;
     if (!newest) {
-      warn.push({ tone: "warn", title: "Prices couldn't be fetched", body: `None of your linked holdings has a live price yet. Check the tickers on the Holdings page or refresh again.` });
+      warn.push({ tone: "warn", title: "Prices couldn't be fetched", body: `None of your linked holdings has a live price yet. Check the tickers on the Portfolio page or refresh again.` });
     } else {
       const ageH = (Date.now() - new Date(newest).getTime()) / 3600000;
       if (ageH > 36) {
         const days = Math.max(1, Math.round(ageH / 24)); // FMT-04
         warn.push({ tone: "warn", title: "Prices are stale", body: `The last successful refresh was ${days} day${days === 1 ? "" : "s"} ago. Refresh to bring today's values up to date.` });
       } else if (failing > 0) {
-        warn.push({ tone: "warn", title: `${failing} price${failing === 1 ? "" : "s"} failed to refresh`, body: `Those holdings are showing their last good price. See the Overview for details.`, href: "/overview" });
+        warn.push({ tone: "warn", title: `${failing} price${failing === 1 ? "" : "s"} failed to refresh`, body: `Those holdings are showing their last good price. See the Overview for details.`, href: "/portfolio" });
       }
     }
   }
@@ -94,7 +94,7 @@ export function buildAlerts(i: AlertInputs): Alert[] {
           ? `SIP ${inr(due[0].sipAmount!)} → ${due[0].name} ${due[0].inDays === 0 ? "today" : due[0].inDays === 1 ? "tomorrow" : `in ${due[0].inDays} days`}`
           : `${due.length} SIPs (${inrCompact(total)}) in the next week`,
       body: due.map((s) => `${s.name} ${inr(s.sipAmount!)} on the ${ordinal(s.sipDay!)}`).join(" · ") + ". Keep the bank balance ready.", // FMT-03
-      href: "/holdings",
+      href: "/portfolio",
     });
   }
 

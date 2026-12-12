@@ -120,7 +120,7 @@ export function HoldingForm({ profileId, initial = {} }: { profileId: string; in
         <Button type="submit" disabled={pending}>
           {pending ? "Saving…" : initial.id ? "Save changes" : "Add holding"}
         </Button>
-        <LinkButton href="/holdings" variant="secondary">
+        <LinkButton href="/portfolio" variant="secondary">
           Cancel
         </LinkButton>
       </div>

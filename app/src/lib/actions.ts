@@ -161,7 +161,7 @@ export async function saveHolding(_prev: FormState, fd: FormData): Promise<FormS
     db.insert(holdings).values({ ...values, createdAt: new Date().toISOString() }).run();
   }
   revalidateAll();
-  redirect(relinked ? "/holdings?relinked=1" : "/holdings");
+  redirect(relinked ? "/portfolio?relinked=1" : "/portfolio");
 }
 
 export async function setHoldingActive(profileId: string, id: number, isActive: boolean) {
@@ -177,7 +177,7 @@ export async function deleteHolding(profileId: string, id: number) {
   const { db } = await actionConn(profileId);
   db.delete(holdings).where(eq(holdings.id, id)).run();
   revalidateAll();
-  redirect("/holdings");
+  redirect("/portfolio");
 }
 
 // ---------- Snapshots ----------
@@ -186,8 +186,8 @@ export async function createSnapshot(fd: FormData) {
   await actionConn();
   const month = str(fd, "month");
   // UI-03: browsers without a month picker send free text — explain instead of crashing.
-  if (!isValidMonth(month)) redirect("/snapshots?err=month");
-  if (month > currentMonth()) redirect("/snapshots?err=future"); // DATA-05
+  if (!isValidMonth(month)) redirect("/history?err=month");
+  if (month > currentMonth()) redirect("/history?err=future"); // DATA-05
   redirect(`/snapshots/${month}`);
 }
 
@@ -292,7 +292,7 @@ export async function deleteSnapshot(profileId: string, id: number) {
     clearMonthHistory(db, snap.month);
   }
   revalidateAll();
-  redirect("/snapshots");
+  redirect("/history");
 }
 
 // ---------- Settings ----------
@@ -371,9 +371,9 @@ export async function sendTestDigest(fd: FormData) {
  */
 export async function syncGrowwAction(fd: FormData) {
   const { db, profile } = await actionConn(str(fd, "profileId"));
-  if (profile.isDemo) redirect("/funds?sync_error=demo");
+  if (profile.isDemo) redirect("/portfolio?sync_error=demo");
   const res = await engineGrowwMonthly();
-  if (!res.ok) redirect("/funds?sync_error=engine");
+  if (!res.ok) redirect("/portfolio?sync_error=engine");
 
   const links = new Map<string, number>();
   for (const [key, raw] of fd.entries()) {
@@ -386,7 +386,7 @@ export async function syncGrowwAction(fd: FormData) {
   try {
     result = applySync(db, res.data, currentMonth(), links);
   } catch {
-    redirect("/funds?sync=preview&sync_error=stale");
+    redirect("/portfolio?sync=preview&sync_error=stale");
   }
   // DAILY-10: a linked holding changed scheme code, so its stored prices belong to nothing.
   for (const id of result.linked) clearHoldingHistory(db, id);
@@ -399,7 +399,7 @@ export async function syncGrowwAction(fd: FormData) {
   }
   await captureToday(db);
   revalidateAll();
-  redirect(`/funds?synced=${result.monthsWritten}`);
+  redirect(`/portfolio?synced=${result.monthsWritten}`);
 }
 
 export async function rebuildHistory(fd: FormData) {

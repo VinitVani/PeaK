@@ -12,8 +12,8 @@ what you choose to send to an AI provider.
 
 ```
 peAk/
-├── app/      Next.js dashboard: daily net worth, market comparison, alerts,
-│             what moved your portfolio, plan and tax views
+├── app/      Next.js dashboard in five pages: Today, Portfolio, Plan,
+│             History and Review
 └── engine/   Python analytics engine: CAS statement parsing, XIRR, allocation,
               FIFO tax lots, fund look-through, and 18 tools an AI agent can call,
               served to the dashboard by a local HTTP service (127.0.0.1 only)
@@ -30,10 +30,10 @@ Work in progress. The engine now runs as a local service and the dashboard talks
 
 | Part | State |
 |---|---|
-| Dashboard (`app/`) | Working: manual monthly entry, daily ledger, Nifty comparison, alerts, Telegram digest, plan and tax views |
+| Dashboard (`app/`) | Working, in five pages. **Today:** net worth, what moved, what needs attention. **Portfolio:** every holding, allocation, look-through, Groww sync. **Plan:** rebalancing, goal, tax. **History:** charts and monthly updates. **Review:** local AI monthly review |
 | Engine (`engine/`) | Working: Groww and CAS import, analytics, agent tools, multi-agent advisor, as a CLI and as a local service. 372 offline tests |
-| Dashboard ↔ engine link | Working: a server-side client for the engine's report and tools; Settings shows the engine's status. Pages that use the data come next |
-| Groww mutual fund import | Built in the engine and tested on synthetic files: reads Groww's order history export, matches each fund to its AMFI code by NAV history, refreshes prices. Showing it in the dashboard comes next |
+| Dashboard ↔ engine link | Working: Groww-synced funds use the engine's transaction-based XIRR on every page; Settings shows the engine's status |
+| Groww mutual fund import | Working: reads Groww's order history export, matches each fund to its AMFI code by NAV history, and syncs month-end figures into the dashboard from Portfolio, with a preview first |
 | "Ask" panel: AI agent with a live trace and cited figures | Planned |
 
 ## Run it

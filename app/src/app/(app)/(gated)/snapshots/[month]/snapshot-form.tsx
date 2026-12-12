@@ -254,7 +254,7 @@ export function SnapshotForm({ profileId, month, rows, note }: { profileId: stri
         <Button type="submit" disabled={pending || clientInvalid.length > 0}>
           {pending ? "Saving…" : "Save month"}
         </Button>
-        <LinkButton href="/snapshots" variant="secondary">
+        <LinkButton href="/history" variant="secondary">
           Cancel
         </LinkButton>
       </div>

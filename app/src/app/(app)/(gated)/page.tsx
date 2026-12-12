@@ -371,7 +371,7 @@ export default async function TodayPage() {
         action={
           <>
             <CaptureNowButton profileId={profile.id} />
-            <LinkButton href="/overview" variant="secondary">
+            <LinkButton href="/portfolio" variant="secondary">
               Full overview <IconArrowRight />
             </LinkButton>
           </>

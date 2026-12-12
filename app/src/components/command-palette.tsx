@@ -23,12 +23,10 @@ type Item = {
 
 const PAGES: { label: string; href: string; keywords?: string }[] = [
   { label: "Today", href: "/", keywords: "home start daily" },
-  { label: "Overview", href: "/overview", keywords: "dashboard charts net worth" },
-  { label: "Holdings", href: "/holdings", keywords: "assets portfolio list" },
-  { label: "Mutual funds", href: "/funds", keywords: "groww xirr tax engine funds" },
+  { label: "Portfolio", href: "/portfolio", keywords: "holdings overview allocation funds groww sync assets" },
   { label: "Look-through", href: "/exposure", keywords: "exposure companies funds" },
   { label: "Plan", href: "/plan", keywords: "plan rebalance goal tax what-if projection" },
-  { label: "Monthly updates", href: "/snapshots", keywords: "snapshots history months" },
+  { label: "History", href: "/history", keywords: "monthly updates snapshots charts net worth months" },
   { label: "Review", href: "/review", keywords: "monthly review ai" },
   { label: "Settings", href: "/settings", keywords: "targets prices telegram" },
   { label: "Profiles", href: "/profiles", keywords: "switch manage accounts" },

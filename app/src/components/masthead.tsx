@@ -15,12 +15,9 @@ import { ProfileSwitcher } from "./profile-switcher";
  */
 const LINKS = [
   { href: "/", label: "Today" },
-  { href: "/overview", label: "Overview" },
-  { href: "/holdings", label: "Holdings" },
-  { href: "/funds", label: "Funds" },
-  { href: "/exposure", label: "Look-through" },
+  { href: "/portfolio", label: "Portfolio" },
   { href: "/plan", label: "Plan" },
-  { href: "/snapshots", label: "Monthly" },
+  { href: "/history", label: "History" },
   { href: "/review", label: "Review" },
 ] as const;
 
