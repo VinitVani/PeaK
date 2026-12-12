@@ -25,6 +25,7 @@ const PAGES: { label: string; href: string; keywords?: string }[] = [
   { label: "Today", href: "/", keywords: "home start daily" },
   { label: "Overview", href: "/overview", keywords: "dashboard charts net worth" },
   { label: "Holdings", href: "/holdings", keywords: "assets portfolio list" },
+  { label: "Mutual funds", href: "/funds", keywords: "groww xirr tax engine funds" },
   { label: "Look-through", href: "/exposure", keywords: "exposure companies funds" },
   { label: "Plan", href: "/plan", keywords: "plan rebalance goal tax what-if projection" },
   { label: "Monthly updates", href: "/snapshots", keywords: "snapshots history months" },

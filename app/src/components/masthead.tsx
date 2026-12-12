@@ -17,6 +17,7 @@ const LINKS = [
   { href: "/", label: "Today" },
   { href: "/overview", label: "Overview" },
   { href: "/holdings", label: "Holdings" },
+  { href: "/funds", label: "Funds" },
   { href: "/exposure", label: "Look-through" },
   { href: "/plan", label: "Plan" },
   { href: "/snapshots", label: "Monthly" },

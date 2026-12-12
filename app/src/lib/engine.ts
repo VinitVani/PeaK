@@ -48,15 +48,57 @@ export type EngineTotals = {
   xirr_excludes_value_inr: string;
 };
 
+export type EngineHolding = {
+  name: string;
+  kind: string;
+  asset_class: string;
+  value: number;
+  value_inr: string;
+  /** null when the cost basis is unknown; never treat as zero. */
+  invested: number | null;
+  invested_inr: string | null;
+  unrealised_pnl: number | null;
+  unrealised_pnl_inr: string | null;
+  pct_of_portfolio: number;
+  xirr_pct: number | null;
+  has_history: boolean;
+};
+
+export type EngineAllocation = {
+  asset_class: string;
+  value: number;
+  value_inr: string;
+  actual_pct: number;
+};
+
+export type EngineTax = {
+  covers_value: number;
+  covers_value_inr: string;
+  excludes_value: number;
+  excludes_value_inr: string;
+  basis: { finance_act: string; equity_ltcg_exemption_inr: string; equity_ltcg_months: number; nonequity_ltcg_months: number };
+  summary: Record<string, number>;
+  summary_inr: {
+    equity_ltcg_inr: string;
+    equity_stcg_inr: string;
+    nonequity_ltcg_inr: string;
+    nonequity_stcg_inr: string;
+    ltcg_exemption_used_inr: string;
+    ltcg_exemption_left_inr: string;
+    estimated_equity_tax_inr: string;
+  };
+  approaching_long_term: { holding: string; lot_date: string; days_to_long_term: number; unrealised_gain: number; unrealised_gain_inr: string }[];
+};
+
 export type EngineReport = {
   source: EngineSource;
   report: {
     as_of: string;
     totals: EngineTotals;
-    allocation: unknown;
+    allocation: EngineAllocation[];
     concentration: unknown;
-    holdings: unknown[];
-    tax: unknown;
+    holdings: EngineHolding[];
+    tax: EngineTax;
     warnings: string[];
     look_through?: unknown;
   };

@@ -55,8 +55,26 @@ def _rupees(x: float) -> str:
 
 
 def _load(demo: bool, refresh: bool) -> Portfolio:
+    from . import groww
+
+    groww_dir = config.DATA_DIR / "groww"
+    statement = None if demo else groww.latest_statement(groww_dir)
     if demo:
         portfolio = sample.build()
+    elif statement is not None:
+        try:
+            portfolio = groww.parse_order_history(statement)
+        except groww.GrowwFormatError as exc:
+            raise click.ClickException(f"Could not read the Groww statement: {exc}") from exc
+        codes_file = groww_dir / "scheme_codes.json"
+        known = groww.load_codes(codes_file)
+        with err.status("Matching funds to AMFI codes..."):
+            mapping = groww.resolve_amfi_codes(
+                portfolio, market.mfapi_search, market.nav_history, known=known)
+        if mapping != known:
+            groww.save_codes(codes_file, mapping)
+        # A Groww statement carries no current prices, so always re-price.
+        refresh = True
     else:
         from . import ingest
 
