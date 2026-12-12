@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "seed:demo": "node scripts/seed-demo.mjs",
-    "typecheck": "next typegen && tsc --noEmit"
+    "typecheck": "next typegen && tsc --noEmit",
+    "engine": "cd ../engine && .venv/bin/python -m peak_service"
   },
   "dependencies": {
     "better-sqlite3": "^13.0.3",

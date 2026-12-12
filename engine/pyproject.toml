@@ -17,19 +17,23 @@ dependencies = [
 # At least one AI provider is needed for `newfin advise`.
 claude = ["anthropic>=0.40.0"]
 gemini = ["google-genai>=2.0.0"]
+# The local HTTP service the dashboard calls (peak_service). The core never imports it.
+service = ["fastapi>=0.115", "uvicorn[standard]>=0.32"]
 # reportlab is only needed to generate synthetic CAS fixtures for tests.
-dev = ["pytest>=8.0.0", "reportlab>=4.0.0"]
-all = ["anthropic>=0.40.0", "google-genai>=2.0.0", "pytest>=8.0.0", "reportlab>=4.0.0"]
+dev = ["pytest>=8.0.0", "reportlab>=4.0.0", "httpx>=0.27"]
+all = ["anthropic>=0.40.0", "google-genai>=2.0.0", "fastapi>=0.115", "uvicorn[standard]>=0.32",
+       "pytest>=8.0.0", "reportlab>=4.0.0", "httpx>=0.27"]
 
 [project.scripts]
 newfin = "newfin.cli:main"
+peak-engine = "peak_service.__main__:main"
 
 [build-system]
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
-include = ["newfin*"]
+include = ["newfin*", "peak_service*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

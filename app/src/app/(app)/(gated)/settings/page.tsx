@@ -5,6 +5,7 @@ import { Button, Field, FormSection, PageHeader } from "@/components/ui";
 import { rebuildHistory, saveSettings, sendTestDigest } from "@/lib/actions";
 import { dailyRowCount } from "@/lib/daily";
 import { pageConn } from "@/lib/db";
+import { engineHealth } from "@/lib/engine";
 import { DEFAULT_OLLAMA_URL, SUGGESTED_MODEL, ollamaStatus } from "@/lib/ollama";
 import { readMeta, readSettings } from "@/lib/settings";
 import { ASSET_CLASSES, ASSET_CLASS_LABELS } from "@/lib/types";
@@ -29,7 +30,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
   const dailyRows = dailyRowCount(db);
   const targetTotal = Object.values(s.targets).reduce((a, b) => a + (b ?? 0), 0);
   const error = typeof err === "string" ? ERRORS[err] : undefined;
-  const aiStatus = await ollamaStatus(s.ai?.baseUrl ?? DEFAULT_OLLAMA_URL, 4000);
+  const [aiStatus, engine] = await Promise.all([ollamaStatus(s.ai?.baseUrl ?? DEFAULT_OLLAMA_URL, 4000), engineHealth()]);
 
   // SEC-10: the URL carries only a fixed code; details come from the server.
   const tgMsg =
@@ -148,6 +149,28 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
             <Button type="submit">Save settings</Button>
           </div>
         </form>
+        </Reveal>
+
+        <Reveal delay={40}>
+        <FormSection title="Analytics engine" description="The local Python engine that computes XIRR, tax and look-through from CAS statements. It runs on this Mac and only answers requests from it.">
+          {engine.ok ? (
+            <p role="status" className="flex items-start gap-2 text-[13px] text-good">
+              <IconCheck />
+              <span>
+                Running · {engine.data.source === "demo" ? "demo portfolio" : "your CAS statements"} · {engine.data.holdings} holding
+                {engine.data.holdings === 1 ? "" : "s"} · engine v{engine.data.version}
+              </span>
+            </p>
+          ) : (
+            <p role="status" className="flex items-start gap-2 text-[13px] text-ink-2">
+              <IconAlert />
+              <span>{engine.reason}</span>
+            </p>
+          )}
+          {engine.ok && engine.data.source === "demo" && (
+            <p className="text-[12px] text-muted">The engine is using a synthetic portfolio. Importing your own CAS statements is coming next.</p>
+          )}
+        </FormSection>
         </Reveal>
 
         <Reveal delay={60}>

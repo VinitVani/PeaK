@@ -15,7 +15,8 @@ peAk/
 ├── app/      Next.js dashboard: daily net worth, market comparison, alerts,
 │             what moved your portfolio, plan and tax views
 └── engine/   Python analytics engine: CAS statement parsing, XIRR, allocation,
-              FIFO tax lots, fund look-through, and 18 tools an AI agent can call
+              FIFO tax lots, fund look-through, and 18 tools an AI agent can call,
+              served to the dashboard by a local HTTP service (127.0.0.1 only)
 ```
 
 The rule that holds the two together: **the engine computes every number; a
@@ -25,13 +26,13 @@ and the hand-checked calculations in [`engine/VERIFIED.md`](engine/VERIFIED.md).
 
 ## Status
 
-Work in progress. Both halves run on their own today; connecting them is under way.
+Work in progress. The engine now runs as a local service and the dashboard talks to it; the features built on that link are next.
 
 | Part | State |
 |---|---|
 | Dashboard (`app/`) | Working: manual monthly entry, daily ledger, Nifty comparison, alerts, Telegram digest, plan and tax views |
-| Engine (`engine/`) | Working as a CLI: CAS parsing, analytics, agent tools, multi-agent advisor. 323 offline tests |
-| Engine as a local service for the app | Planned |
+| Engine (`engine/`) | Working: CAS parsing, analytics, agent tools, multi-agent advisor, as a CLI and as a local service. 345 offline tests |
+| Dashboard ↔ engine link | Working: a server-side client for the engine's report and tools; Settings shows the engine's status. Pages that use the data come next |
 | CAS statement import in the app | Planned |
 | "Ask" panel: AI agent with a live trace and cited figures | Planned |
 
@@ -55,6 +56,19 @@ python3 -m venv .venv
 ./.venv/bin/newfin demo           # synthetic portfolio, no setup needed
 ./.venv/bin/python -m pytest -q   # offline test suite
 ```
+
+**Both together:** start the engine service, then the dashboard.
+
+```bash
+cd app
+npm run engine      # terminal 1: engine on http://127.0.0.1:8765
+npm run dev         # terminal 2: dashboard on http://localhost:3000
+```
+
+The engine uses a synthetic portfolio until CAS statements and `CAS_PASSWORD`
+are present in `engine/`. Settings → Analytics engine shows which one it is
+reading. Endpoints: `GET /health`, `GET /report`, `GET /tools`,
+`POST /tools/{name}`, `POST /reload`.
 
 For AI features, copy `engine/.env.example` to `engine/.env` and add a key for
 Anthropic (Claude) or Gemini.

@@ -1,0 +1,124 @@
+/**
+ * Client for the peAk analytics engine: the local Python service in ../engine
+ * (start it with `npm run engine`).
+ *
+ * Server-side only. The browser never talks to the engine; pages and route
+ * handlers call these functions. Every function returns a result instead of
+ * throwing, so a page still renders when the engine isn't running.
+ */
+
+export const DEFAULT_ENGINE_URL = "http://127.0.0.1:8765";
+
+const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
+
+export type EngineResult<T> = { ok: true; data: T } | { ok: false; reason: string };
+
+export type EngineSource = "demo" | "cas";
+
+export type EngineHealth = {
+  status: "ok";
+  version: string;
+  source: EngineSource;
+  holdings: number;
+  fund_disclosures: number;
+  loaded_at: string;
+};
+
+/** Every rupee figure arrives with a preformatted `*_inr` string; display those, never reformat. */
+export type EngineTotals = {
+  value: number;
+  value_inr: string;
+  invested: number;
+  invested_inr: string;
+  unrealised_pnl: number;
+  unrealised_pnl_inr: string;
+  absolute_return_pct: number | null;
+  portfolio_xirr_pct: number | null;
+  value_without_cost_basis: number;
+  value_without_cost_basis_inr: string;
+  xirr_covers_value: number;
+  xirr_covers_value_inr: string;
+  xirr_excludes_value: number;
+  xirr_excludes_value_inr: string;
+};
+
+export type EngineReport = {
+  source: EngineSource;
+  report: {
+    as_of: string;
+    totals: EngineTotals;
+    allocation: unknown;
+    concentration: unknown;
+    holdings: unknown[];
+    tax: unknown;
+    warnings: string[];
+    look_through?: unknown;
+  };
+};
+
+export type EngineTool = { name: string; description: string; parameters: Record<string, unknown> };
+
+export type EngineToolResult = { tool: string; source: EngineSource; result: Record<string, unknown> };
+
+/** The engine's address. Only loopback addresses are accepted: portfolio data stays on this machine. */
+export function engineUrl(): EngineResult<string> {
+  const raw = process.env.PEAK_ENGINE_URL || DEFAULT_ENGINE_URL;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "http:" || !LOOPBACK.has(url.hostname)) {
+      return { ok: false, reason: `PEAK_ENGINE_URL must be a local http address such as ${DEFAULT_ENGINE_URL}` };
+    }
+    return { ok: true, data: url.origin };
+  } catch {
+    return { ok: false, reason: `PEAK_ENGINE_URL is not a valid URL; use ${DEFAULT_ENGINE_URL}` };
+  }
+}
+
+async function request<T>(path: string, init: RequestInit, timeoutMs: number): Promise<EngineResult<T>> {
+  const base = engineUrl();
+  if (!base.ok) return base;
+  let res: Response;
+  try {
+    res = await fetch(`${base.data}${path}`, { ...init, signal: AbortSignal.timeout(timeoutMs), cache: "no-store" });
+  } catch (e) {
+    const timedOut = e instanceof Error && e.name === "TimeoutError";
+    return {
+      ok: false,
+      reason: timedOut
+        ? `The engine didn't answer within ${Math.round(timeoutMs / 1000)} seconds.`
+        : `The engine isn't running at ${base.data}. Start it with: npm run engine`,
+    };
+  }
+  let body: unknown;
+  try {
+    body = await res.json();
+  } catch {
+    return { ok: false, reason: `The engine answered HTTP ${res.status} without JSON.` };
+  }
+  if (!res.ok) {
+    const error = (body as { error?: unknown })?.error;
+    return { ok: false, reason: typeof error === "string" ? error : `The engine answered HTTP ${res.status}.` };
+  }
+  return { ok: true, data: body as T };
+}
+
+export function engineHealth(timeoutMs = 2500) {
+  return request<EngineHealth>("/health", {}, timeoutMs);
+}
+
+export function engineReport(timeoutMs = 15_000) {
+  return request<EngineReport>("/report", {}, timeoutMs);
+}
+
+export function engineTools(timeoutMs = 5000) {
+  return request<{ tools: EngineTool[] }>("/tools", {}, timeoutMs);
+}
+
+/** Some tools fetch NAV history over the network, so the default ceiling is generous. */
+export function callEngineTool(name: string, args: Record<string, unknown> = {}, timeoutMs = 60_000) {
+  return request<EngineToolResult>(
+    `/tools/${encodeURIComponent(name)}`,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ arguments: args }) },
+    timeoutMs,
+  );
+}

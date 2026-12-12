@@ -11,6 +11,10 @@ PyYAML>=6.0               # the Investment Policy file — human-edited, so it n
 anthropic>=0.40.0         # Claude
 google-genai>=2.0.0       # Gemini (has a free tier)
 
+# Local service the dashboard calls (peak_service).
+fastapi>=0.115            # HTTP API
+uvicorn[standard]>=0.32   # ASGI server
 
 pytest>=8.0.0             # tests
 reportlab>=4.0.0          # generates synthetic CAS PDFs for testing ingest
+httpx>=0.27               # FastAPI TestClient transport
