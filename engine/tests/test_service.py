@@ -236,7 +236,7 @@ def test_groww_report_uses_refreshed_prices_and_matched_codes(groww_app):
     alpha = next(h for h in report["holdings"] if h["name"].startswith("Alpha"))
     assert alpha["value"] == pytest.approx(round(27.42 * 150.0, 2))
     assert not any(w.startswith("Values use the NAV") for w in report["warnings"])
-    assert any("starts on 01 Apr 2024" in w for w in report["warnings"])
+    assert any("covers orders from 01 Apr 2024" in w for w in report["warnings"])
 
 
 def test_matched_codes_are_cached_and_reused(groww_app, dirs):

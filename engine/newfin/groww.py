@@ -188,8 +188,8 @@ def parse_order_history(path: str | Path) -> Portfolio:
     )
     if start:
         portfolio.warnings.append(
-            f"This statement starts on {start:%d %b %Y}. Any mutual fund purchases "
-            "before that date are not included."
+            f"This statement covers orders from {start:%d %b %Y}. If you invested on "
+            "Groww before that date, download it again from your first investment."
         )
     portfolio.warnings.append(
         "Values use the NAV of each fund's last transaction until prices are refreshed."
@@ -274,6 +274,7 @@ def resolve_amfi_codes(
     known = dict(known or {})
     mapping: dict[str, dict] = {}
     unresolved: list[str] = []
+    unchecked: list[str] = []
 
     for h in portfolio.holdings:
         if h.name in known and known[h.name].get("amfi_code"):
@@ -283,11 +284,13 @@ def resolve_amfi_codes(
 
         sample = _sample(h.transactions)
         candidates: dict[str, str] = {}
+        lookup_failed = False
         for query in _queries(h.name):
             try:
                 rows = search(query)
-            except Exception:  # noqa: BLE001 - a failed search is reported below
-                rows = []
+            except Exception:  # noqa: BLE001 - recorded, decided below
+                lookup_failed = True
+                continue
             for r in rows:
                 code = str(r.get("schemeCode") or "")
                 if code:
@@ -299,19 +302,31 @@ def resolve_amfi_codes(
         for code, official in list(candidates.items())[:max_candidates]:
             try:
                 series = history(code)
-            except Exception:  # noqa: BLE001 - an unreachable series is not a match
+            except Exception:  # noqa: BLE001 - recorded, decided below
+                lookup_failed = True
                 continue
             if nav_matches(series, sample):
                 matches.append((code, official))
 
-        if len(matches) == 1:
+        # A failed lookup means a candidate went unchecked, so a single match
+        # cannot be called unique. Leave it for the next load rather than risk
+        # attaching the wrong scheme.
+        if len(matches) == 1 and not lookup_failed:
             code, official = matches[0]
             h.amfi_code = code
             mapping[h.name] = {"amfi_code": code, "scheme_name": official,
                                "verified_transactions": len(sample)}
+        elif lookup_failed:
+            unchecked.append(h.name)
         else:
             unresolved.append(h.name)
 
+    if unchecked:
+        portfolio.warnings.append(
+            f"mfapi.in did not respond while checking {len(unchecked)} fund(s), so their "
+            "prices are not refreshed yet; they will be checked again next time: "
+            + "; ".join(unchecked)
+        )
     if unresolved:
         portfolio.warnings.append(
             f"Could not identify {len(unresolved)} fund(s) by NAV history, so their "

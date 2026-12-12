@@ -105,7 +105,7 @@ def test_asset_classes_from_scheme_names(statement):
 def test_statement_dates_come_from_the_file_name(statement):
     p = groww.parse_order_history(statement)
     assert p.as_of == date(2026, 12, 12)
-    assert any("starts on 01 Apr 2024" in w for w in p.warnings)
+    assert any("covers orders from 01 Apr 2024" in w for w in p.warnings)
     assert any("rounds units and NAV" in w for w in p.warnings)
 
 
@@ -242,3 +242,36 @@ def test_codes_round_trip_through_the_cache_file(tmp_path):
     groww.save_codes(path, mapping)
     assert groww.load_codes(path) == mapping
     assert groww.load_codes(tmp_path / "missing.json") == {}
+
+
+def test_a_failed_lookup_is_not_reported_as_no_match(statement):
+    """A timeout leaves the fund unchecked; it must not look unidentifiable."""
+    p = groww.parse_order_history(statement)
+
+    def search(query):
+        return [{"schemeCode": 101, "schemeName": "Alpha"}] if "Alpha" in query else []
+
+    def history(code):
+        raise TimeoutError("mfapi.in slow")
+
+    groww.resolve_amfi_codes(p, search, history)
+    assert holding(p, "Alpha").amfi_code is None
+    assert any(w.startswith("mfapi.in did not respond") and "Alpha" in w for w in p.warnings)
+    assert not any("Could not identify" in w and "Alpha" in w for w in p.warnings)
+
+
+def test_a_single_match_is_not_accepted_when_another_candidate_went_unchecked(statement):
+    p = groww.parse_order_history(statement)
+
+    def search(query):
+        if "Alpha" in query:
+            return [{"schemeCode": 101, "schemeName": "A"}, {"schemeCode": 999, "schemeName": "B"}]
+        return []
+
+    def history(code):
+        if code == "999":
+            raise TimeoutError("mfapi.in slow")
+        return alpha_history()
+
+    groww.resolve_amfi_codes(p, search, history)
+    assert holding(p, "Alpha").amfi_code is None

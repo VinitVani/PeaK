@@ -10,6 +10,7 @@ SQLite per (instrument, date) so repeated runs on the same day cost nothing.
 
 from __future__ import annotations
 
+import time
 import warnings
 from datetime import date, datetime, timedelta
 
@@ -65,11 +66,28 @@ def latest_nav(amfi_code: str) -> tuple[date, float, str | None]:
     return _parse_mfapi_date(entry["date"]), float(entry["nav"]), category
 
 
+def _get(url: str, *, params: dict | None = None, timeout: float = TIMEOUT,
+         attempts: int = 3, backoff: float = 2.0) -> requests.Response:
+    """GET with retries on timeouts and dropped connections.
+
+    mfapi.in is a free service that is intermittently slow; a single timeout
+    should not make a fund look unknown.
+    """
+    for attempt in range(1, attempts + 1):
+        try:
+            resp = requests.get(url, params=params, timeout=timeout)
+            resp.raise_for_status()
+            return resp
+        except (requests.Timeout, requests.ConnectionError):
+            if attempt == attempts:
+                raise
+            time.sleep(backoff * attempt)
+    raise AssertionError("unreachable")
+
+
 def mfapi_search(query: str) -> list[dict]:
     """Scheme search on mfapi.in: rows of {schemeCode, schemeName}."""
-    resp = requests.get(f"{MFAPI_BASE}/search", params={"q": query}, timeout=TIMEOUT)
-    resp.raise_for_status()
-    return resp.json() or []
+    return _get(f"{MFAPI_BASE}/search", params={"q": query}).json() or []
 
 
 def nav_history(amfi_code: str) -> dict[date, float]:
@@ -83,9 +101,7 @@ def nav_history(amfi_code: str) -> dict[date, float]:
     if amfi_code in _NAV_SERIES_CACHE:
         return _NAV_SERIES_CACHE[amfi_code]
 
-    resp = requests.get(f"{MFAPI_BASE}/{amfi_code}", timeout=60)
-    resp.raise_for_status()
-    payload = resp.json()
+    payload = _get(f"{MFAPI_BASE}/{amfi_code}", timeout=60).json()
     if payload.get("status") != "SUCCESS" or not payload.get("data"):
         raise MarketDataError(f"No NAV history for AMFI code {amfi_code}")
 
