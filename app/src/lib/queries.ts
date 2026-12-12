@@ -1,6 +1,7 @@
 import { asc, desc, eq } from "drizzle-orm";
 import { activeDb, holdings, snapshots, snapshotEntries, type Db } from "./db";
 import { engineXirrByCode } from "./engine";
+import { GROWW_ONLY_NOTE } from "./groww-sync";
 import { getActiveProfile } from "./profiles";
 import { readSettings } from "./settings";
 import { buildPortfolio, type EntryRow, type HoldingMeta, type Portfolio } from "./finance";
@@ -111,7 +112,17 @@ export function portfolioFor(db: Db): Portfolio {
     .innerJoin(snapshots, eq(snapshotEntries.snapshotId, snapshots.id))
     .all();
 
-  return buildPortfolio(hs, entries);
+  // Charts start at the first month that isn't a Groww-only month.
+  const seriesFrom =
+    db
+      .select({ month: snapshots.month, note: snapshots.note })
+      .from(snapshots)
+      .all()
+      .filter((s) => s.note !== GROWW_ONLY_NOTE)
+      .map((s) => s.month)
+      .sort()[0] ?? null;
+
+  return buildPortfolio(hs, entries, { seriesFrom });
 }
 
 /** One holding's monthly rows across all snapshots, oldest first (dossier pages). */

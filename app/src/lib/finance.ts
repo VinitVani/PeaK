@@ -136,7 +136,10 @@ export type Portfolio = {
   months: string[]; // ascending
   latestMonth: string | null;
   prevMonth: string | null;
+  /** Months shown in net worth charts: from the first month with every holding recorded. */
   series: MonthTotals[];
+  /** Every month, including partial ones (e.g. created by a Groww sync with only those funds). */
+  allSeries: MonthTotals[];
   holdings: HoldingSummary[];
   totalInvested: number;
   totalValue: number;
@@ -267,7 +270,7 @@ function emptyByClass(): Record<AssetClass, number> {
 }
 
 /** Build every derived number the dashboard needs from raw rows. */
-export function buildPortfolio(holdings: HoldingMeta[], entries: EntryRow[]): Portfolio {
+export function buildPortfolio(holdings: HoldingMeta[], entries: EntryRow[], { seriesFrom = null }: { seriesFrom?: string | null } = {}): Portfolio {
   const holdingById = new Map(holdings.map((h) => [h.id, h]));
 
   // DATA-08: the daily ledger only captures active holdings, so the latest month has to
@@ -437,11 +440,19 @@ export function buildPortfolio(holdings: HoldingMeta[], entries: EntryRow[]): Po
   const costedInvested = costed.reduce((sum, h) => sum + h.invested, 0);
   const costedGain = costed.reduce((sum, h) => sum + (h.value - h.invested), 0);
 
+  // Partial months before `seriesFrom` (e.g. Groww funds only) would show the rest of the
+  // portfolio arriving as one jump. Charts start at the first complete month instead, and
+  // that month is a starting point: no contribution or market move against a partial month.
+  let chartSeries = seriesFrom ? series.filter((s) => s.month >= seriesFrom) : series;
+  if (chartSeries.length === 0) chartSeries = series;
+  else if (chartSeries.length < series.length) chartSeries = [{ ...chartSeries[0], contribution: null, marketGain: null }, ...chartSeries.slice(1)];
+
   return {
     months,
     latestMonth,
     prevMonth,
-    series,
+    series: chartSeries,
+    allSeries: series,
     holdings: holdingSummaries,
     totalInvested,
     totalValue,

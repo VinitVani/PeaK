@@ -23,7 +23,7 @@ export default async function SnapshotsPage({ searchParams }: PageProps<"/snapsh
   const snaps = await listSnapshots();
   const holdings = await listHoldings();
   const p = await getPortfolio();
-  const byMonth = new Map(p.series.map((s) => [s.month, s]));
+  const byMonth = new Map(p.allSeries.map((s) => [s.month, s]));
   const hasCurrent = snaps.some((s) => s.month === currentMonth());
   const error = typeof err === "string" ? ERRORS[err] : undefined;
 
