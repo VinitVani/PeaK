@@ -87,7 +87,7 @@ def statement_range(path: Path) -> tuple[date | None, date | None]:
     return start, end
 
 
-def read_rows(path: str | Path) -> list[tuple[int, dict[str, object]]]:
+def read_rows(path: str | Path, columns: tuple[str, ...] = COLUMNS) -> list[tuple[int, dict[str, object]]]:
     """Data rows as (spreadsheet row number, {column: value}).
 
     Finds the header row by its column names rather than by position, so a
@@ -109,14 +109,14 @@ def read_rows(path: str | Path) -> list[tuple[int, dict[str, object]]]:
     header_at = None
     for index, row in enumerate(rows):
         labels = [str(v).strip() if v is not None else "" for v in row]
-        if all(column in labels for column in COLUMNS):
+        if all(column in labels for column in columns):
             header_at = index
-            positions = {column: labels.index(column) for column in COLUMNS}
+            positions = {column: labels.index(column) for column in columns}
             break
     if header_at is None:
         raise GrowwFormatError(
-            "No header row with the columns " + ", ".join(COLUMNS) + ". "
-            "Download the Mutual Funds order history from Groww's Reports page."
+            "No header row with the columns " + ", ".join(columns) + ". "
+            "Download the report from Groww's Reports page."
         )
 
     out = []
@@ -197,9 +197,13 @@ def parse_order_history(path: str | Path) -> Portfolio:
     return portfolio
 
 
-def latest_statement(directory: str | Path) -> Path | None:
-    """The most recent order history in a directory, by the end date in its name."""
-    files = [p for p in Path(directory).glob("*.xlsx") if not p.name.startswith("~$")]
+#: Groww names its mutual fund export "Mutual_Funds_Order_History_<from>_<to>.xlsx".
+STATEMENT_PREFIX = "Mutual_Funds_Order_History"
+
+
+def latest_statement(directory: str | Path, prefix: str = STATEMENT_PREFIX) -> Path | None:
+    """The most recent Groww export with this prefix, by the end date in its name."""
+    files = [p for p in Path(directory).glob(f"{prefix}*.xlsx") if not p.name.startswith("~$")]
     if not files:
         return None
 
@@ -415,6 +419,7 @@ def monthly_positions(portfolio: Portfolio, history: HistoryFn, today: date) -> 
             held_before = units > 0
         out.append({
             "name": h.name,
+            "kind": "mf",
             "amfi_code": h.amfi_code,
             "asset_class": h.asset_class.value,
             "held": bool(months) and months[-1]["units"] > 0,

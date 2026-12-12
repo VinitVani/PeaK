@@ -164,6 +164,62 @@ def latest_equity_price(symbol: str) -> tuple[date, float]:
     raise MarketDataError(f"No price found for {symbol} on NSE or BSE")
 
 
+_EQUITY_SERIES_CACHE: dict[str, dict[date, float]] = {}
+
+
+def _quiet_yfinance():
+    import logging
+
+    logging.getLogger("yfinance").setLevel(logging.CRITICAL)
+
+
+def equity_history(ticker: str) -> dict[date, float]:
+    """Daily closes for a Yahoo ticker (e.g. RELIANCE.NS), adjusted for splits and
+    bonus issues but not for dividends. Cached per process."""
+    if ticker in _EQUITY_SERIES_CACHE:
+        return _EQUITY_SERIES_CACHE[ticker]
+    import yfinance as yf
+
+    _quiet_yfinance()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        hist = yf.Ticker(ticker).history(period="max", auto_adjust=False)
+    if hist is None or len(hist) == 0:
+        raise MarketDataError(f"No price history for {ticker}")
+    series = {idx.date(): float(close) for idx, close in hist["Close"].items() if close == close}
+    _EQUITY_SERIES_CACHE[ticker] = series
+    return series
+
+
+def split_events(ticker: str) -> list[tuple[date, float]]:
+    """Splits and bonus issues as (ex-date, ratio): 2.0 means each share became two."""
+    import yfinance as yf
+
+    _quiet_yfinance()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        splits = yf.Ticker(ticker).splits
+    if splits is None:
+        return []
+    return [(idx.date(), float(ratio)) for idx, ratio in splits.items() if float(ratio) > 0]
+
+
+def ticker_for_isin(isin: str) -> str | None:
+    """The NSE (else BSE) Yahoo ticker for an ISIN, or None."""
+    import yfinance as yf
+
+    _quiet_yfinance()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        quotes = yf.Search(isin, max_results=5).quotes
+    symbols = [q.get("symbol", "") for q in quotes]
+    for suffix in (".NS", ".BO"):
+        for sym in symbols:
+            if sym.endswith(suffix):
+                return sym
+    return None
+
+
 def _reclassify(h: Holding, category: str | None) -> None:
     if not category:
         return

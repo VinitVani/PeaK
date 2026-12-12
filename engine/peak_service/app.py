@@ -22,7 +22,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from newfin import __version__, analytics, config, groww, lookthrough, market, sample, toolkit
+from newfin import __version__, analytics, config, groww, groww_stocks, lookthrough, market, sample, toolkit
 from newfin.models import Portfolio
 
 DEFAULT_PORT = 8765
@@ -50,6 +50,8 @@ class Loaded:
     holdings_errors: list[str] = field(default_factory=list)
     loaded_at: str = ""
     loaded_on: date = field(default_factory=date.today)
+    #: The stock import (tickers, demerger carve-outs), when Groww stock reports were read.
+    stocks: groww_stocks.StockImport | None = None
 
     @property
     def context(self) -> toolkit.Context:
@@ -70,6 +72,9 @@ class Sources:
     search: groww.SearchFn = market.mfapi_search
     history: groww.HistoryFn = market.nav_history
     refresh: Any = market.refresh
+    splits: groww_stocks.SplitsFn = market.split_events
+    ticker_for_isin: groww_stocks.TickerFn = market.ticker_for_isin
+    equity_history: groww_stocks.HistoryFn = market.equity_history
 
 
 def resolve_source(requested: str | None, sources: Sources) -> str:
@@ -78,27 +83,42 @@ def resolve_source(requested: str | None, sources: Sources) -> str:
         if requested not in SOURCES:
             raise EngineError(f"Unknown source {requested!r}; use one of: {', '.join(SOURCES)}")
         return requested
-    if groww.latest_statement(sources.groww_dir):
+    if groww.latest_statement(sources.groww_dir) or groww.latest_statement(sources.groww_dir, groww_stocks.ORDERS_PREFIX):
         return "groww"
     if _has_cas_files(sources.cas_dir) and config.cas_password():
         return "cas"
     return "demo"
 
 
-def _load_groww(sources: Sources) -> Portfolio:
+def _load_groww(sources: Sources) -> tuple[Portfolio, groww_stocks.StockImport | None]:
+    """Mutual funds and stocks from Groww's exports, as one portfolio."""
     path = groww.latest_statement(sources.groww_dir)
-    if path is None:
-        raise EngineError(f"No Groww order history (.xlsx) found in {sources.groww_dir}.")
     try:
-        portfolio = groww.parse_order_history(path)
+        stocks = groww_stocks.load(sources.groww_dir, sources.splits, sources.ticker_for_isin,
+                                   sources.equity_history)
     except groww.GrowwFormatError as exc:
-        raise EngineError(f"Could not read the Groww statement: {exc}") from exc
+        raise EngineError(f"Could not read the Groww stock reports: {exc}") from exc
+    if path is None and stocks is None:
+        raise EngineError(f"No Groww reports (.xlsx) found in {sources.groww_dir}.")
 
-    codes_file = sources.groww_dir / GROWW_CODES_FILE
-    known = groww.load_codes(codes_file)
-    mapping = groww.resolve_amfi_codes(portfolio, sources.search, sources.history, known=known)
-    if mapping != known:
-        groww.save_codes(codes_file, mapping)
+    if path is not None:
+        try:
+            portfolio = groww.parse_order_history(path)
+        except groww.GrowwFormatError as exc:
+            raise EngineError(f"Could not read the Groww statement: {exc}") from exc
+        codes_file = sources.groww_dir / GROWW_CODES_FILE
+        known = groww.load_codes(codes_file)
+        mapping = groww.resolve_amfi_codes(portfolio, sources.search, sources.history, known=known)
+        if mapping != known:
+            groww.save_codes(codes_file, mapping)
+    else:
+        portfolio = Portfolio(as_of=stocks.portfolio.as_of)
+
+    if stocks is not None:
+        portfolio.holdings += stocks.portfolio.holdings
+        portfolio.sources += stocks.portfolio.sources
+        portfolio.warnings += stocks.portfolio.warnings
+        portfolio.as_of = max(portfolio.as_of, stocks.portfolio.as_of)
 
     try:
         stats = sources.refresh(portfolio)
@@ -108,15 +128,16 @@ def _load_groww(sources: Sources) -> Portfolio:
         if stats.get("updated") or stats.get("cached"):
             portfolio.warnings = [w for w in portfolio.warnings
                                   if not w.startswith("Values use the NAV of each fund's last")]
-    return portfolio
+    return portfolio, stocks
 
 
 def load(source: str, sources: Sources) -> Loaded:
     cas_dir, holdings_dir = sources.cas_dir, sources.holdings_dir
+    stocks = None
     if source == "demo":
         portfolio = sample.build()
     elif source == "groww":
-        portfolio = _load_groww(sources)
+        portfolio, stocks = _load_groww(sources)
     else:
         password = config.cas_password()
         if not password:
@@ -145,6 +166,7 @@ def load(source: str, sources: Sources) -> Loaded:
         fund_holdings=holdings or [],
         holdings_errors=list(errors),
         loaded_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        stocks=stocks,
     )
 
 
@@ -252,11 +274,13 @@ def create_app(
                                   "there is nothing to sync."}, status_code=409)
         try:
             funds = groww.monthly_positions(loaded.portfolio, sources.history, date.today())
+            if loaded.stocks is not None:
+                funds += groww_stocks.monthly_positions(loaded.stocks, sources.equity_history, date.today())
         except Exception as exc:  # noqa: BLE001 - network or missing NAV
             raise EngineError(
                 f"Could not build monthly figures ({type(exc).__name__}: {exc}). Try again."
             ) from exc
-        unmatched = [h.name for h in loaded.portfolio.holdings if not h.amfi_code]
+        unmatched = [h.name for h in loaded.portfolio.holdings if h.kind.value == "mutual_fund" and not h.amfi_code]
         return JSON({
             "source": loaded.source,
             "as_of": date.today().isoformat(),

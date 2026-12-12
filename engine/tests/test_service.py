@@ -317,3 +317,40 @@ def test_the_portfolio_is_reloaded_on_a_new_day(groww_app, monkeypatch):
     monkeypatch.setattr(service, "date", Tomorrow)
     client.get("/health")
     assert sum(1 for c in calls if c[0] == "refresh") == refreshes + 1
+
+
+# --- Groww stocks ---------------------------------------------------------------
+
+import test_groww_stocks as gs  # noqa: E402
+
+
+def test_groww_stocks_join_the_mutual_funds(dirs):
+    cas, holdings, groww_dir = dirs
+    write_groww_xlsx(groww_dir / FILENAME)
+    gs.write_orders(groww_dir / gs.ORDERS_FILE)
+    gs.write_holdings(groww_dir / gs.HOLDINGS_FILE)
+    network = fake_network([])
+    network.update(splits=gs.fake_splits, ticker_for_isin=gs.fake_ticker, equity_history=gs.fake_history)
+    app = create_app(cas_dir=cas, holdings_dir=holdings, groww_dir=groww_dir, **network)
+    client = TestClient(app, base_url="http://127.0.0.1")
+
+    health = client.get("/health").json()
+    assert health["source"] == "groww"
+    assert health["holdings"] == 3 + 5          # 3 funds, 5 stocks (one received via demerger)
+
+    funds = client.get("/groww/monthly").json()["funds"]
+    kinds = {f["kind"] for f in funds}
+    assert kinds == {"mf", "stock"}
+    bonus = next(f for f in funds if f["name"].startswith("BONUSCO"))
+    assert bonus["ticker"] == "BONUS.NS" and bonus["held"] is True
+
+
+def test_stock_reports_alone_are_a_groww_source(dirs):
+    cas, holdings, groww_dir = dirs
+    gs.write_orders(groww_dir / gs.ORDERS_FILE)
+    gs.write_holdings(groww_dir / gs.HOLDINGS_FILE)
+    network = fake_network([])
+    network.update(splits=gs.fake_splits, ticker_for_isin=gs.fake_ticker, equity_history=gs.fake_history)
+    app = create_app(cas_dir=cas, holdings_dir=holdings, groww_dir=groww_dir, **network)
+    body = TestClient(app, base_url="http://127.0.0.1").get("/health").json()
+    assert body["source"] == "groww" and body["holdings"] == 5
