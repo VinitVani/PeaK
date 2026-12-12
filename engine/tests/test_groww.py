@@ -275,3 +275,72 @@ def test_a_single_match_is_not_accepted_when_another_candidate_went_unchecked(st
 
     groww.resolve_amfi_codes(p, search, history)
     assert holding(p, "Alpha").amfi_code is None
+
+
+# --- month-end positions ----------------------------------------------------------
+
+
+def flat_history(nav: float):
+    """A NAV of `nav` on every day from 2024 to 2027."""
+    start = date(2024, 1, 1)
+    return {start + timedelta(days=i): nav for i in range(365 * 3 + 30)}
+
+
+def positions(statement, today=date(2024, 12, 15)):
+    p = groww.parse_order_history(statement)
+    codes = {"Alpha": "101", "Beta": "201", "Gamma": "301"}
+    for h in p.holdings:
+        h.amfi_code = next(c for k, c in codes.items() if h.name.startswith(k))
+    navs = {"101": 130.0, "201": 2550.0, "301": 21.0}
+    out = groww.monthly_positions(p, lambda code: flat_history(navs[code]), today)
+    return {f["name"].split()[0]: f for f in out}
+
+
+def test_month_end_units_and_invested_follow_the_transactions(statement):
+    alpha = positions(statement)["Alpha"]
+    by_month = {m["month"]: m for m in alpha["months"]}
+    assert by_month["2024-04"]["units"] == pytest.approx(10.0)
+    assert by_month["2024-05"]["units"] == pytest.approx(19.09)
+    assert by_month["2024-05"]["invested"] == pytest.approx(2000.0)
+    assert by_month["2024-06"]["units"] == pytest.approx(27.42)
+    assert by_month["2024-06"]["value"] == pytest.approx(round(27.42 * 130.0, 2))
+
+
+def test_every_month_until_today_is_present(statement):
+    alpha = positions(statement)["Alpha"]
+    months = [m["month"] for m in alpha["months"]]
+    assert months[0] == "2024-04" and months[-1] == "2024-12"
+    assert len(months) == 9
+    assert alpha["held"] is True
+
+
+def test_a_redeemed_fund_books_its_exit_month_then_stops(statement):
+    beta = positions(statement)["Beta"]
+    months = [m["month"] for m in beta["months"]]
+    assert months[-1] == "2024-10"
+    assert beta["months"][-1]["units"] == 0
+    assert beta["months"][-1]["value"] == 0
+    assert beta["months"][-1]["invested"] == 0
+    assert beta["held"] is False
+
+
+def test_a_fund_bought_again_after_redemption_reappears(tmp_path):
+    rows = ROWS + [("Beta Liquid Fund Direct Growth", "PURCHASE", "2.00", "2600.00", "5,200", "05 Dec 2024")]
+    path = write_groww_xlsx(tmp_path / FILENAME, rows=rows)
+    beta = positions(path)["Beta"]
+    months = [m["month"] for m in beta["months"]]
+    assert "2024-11" not in months                  # not held in November
+    assert months[-1] == "2024-12"
+    assert beta["months"][-1]["units"] == pytest.approx(2.0)
+    assert beta["held"] is True
+
+
+def test_funds_without_a_code_are_left_out(statement):
+    p = groww.parse_order_history(statement)
+    assert groww.monthly_positions(p, lambda code: {}, date(2024, 12, 15)) == []
+
+
+def test_months_helper_values_the_current_month_today():
+    months = groww._months(date(2024, 11, 20), date(2025, 1, 10))
+    assert months == [("2024-11", date(2024, 11, 30)), ("2024-12", date(2024, 12, 31)),
+                      ("2025-01", date(2025, 1, 10))]

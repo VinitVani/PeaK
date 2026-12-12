@@ -14,7 +14,7 @@ import json
 import os
 import threading
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -238,6 +238,28 @@ def create_app(
         loaded = current()
         result = toolkit.call(loaded.context, name, (body or ToolCall()).arguments)
         return JSON({"tool": name, "source": loaded.source, "result": result})
+
+    @app.get("/groww/monthly")
+    def groww_monthly() -> JSON:
+        """Month-end units, invested, NAV and value per Groww fund, for the dashboard sync."""
+        loaded = current()
+        if loaded.source != "groww":
+            return JSON({"error": "The engine is not reading a Groww order history, so "
+                                  "there is nothing to sync."}, status_code=409)
+        try:
+            funds = groww.monthly_positions(loaded.portfolio, sources.history, date.today())
+        except Exception as exc:  # noqa: BLE001 - network or missing NAV
+            raise EngineError(
+                f"Could not build monthly figures ({type(exc).__name__}: {exc}). Try again."
+            ) from exc
+        unmatched = [h.name for h in loaded.portfolio.holdings if not h.amfi_code]
+        return JSON({
+            "source": loaded.source,
+            "as_of": date.today().isoformat(),
+            "statement": loaded.portfolio.sources,
+            "funds": funds,
+            "unmatched": unmatched,
+        })
 
     @app.post("/reload")
     def reload(body: Reload | None = None) -> JSON:

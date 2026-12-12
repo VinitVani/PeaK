@@ -177,7 +177,7 @@ def test_reload_rebuilds_the_portfolio(client):
 
 # --- Groww source --------------------------------------------------------------
 
-from datetime import date  # noqa: E402
+from datetime import date, timedelta  # noqa: E402
 
 from test_groww import FILENAME, write_groww_xlsx  # noqa: E402
 
@@ -200,7 +200,10 @@ def fake_network(calls):
 
     def history(code):
         calls.append(("history", code))
-        return FAKE_HISTORIES[code]
+        # Transaction-date NAVs (for matching) plus a daily series (for month ends).
+        series = {date(2024, 1, 1) + timedelta(days=i): 999.0 for i in range(365 * 4)}
+        series.update(FAKE_HISTORIES[code])
+        return series
 
     def refresh(portfolio):
         calls.append(("refresh", None))
@@ -273,3 +276,21 @@ def test_failed_price_refresh_keeps_last_transaction_values(dirs):
     report = TestClient(app, base_url="http://127.0.0.1").get("/report").json()["report"]
     assert any("could not be refreshed" in w for w in report["warnings"])
     assert any(w.startswith("Values use the NAV") for w in report["warnings"])
+
+
+def test_monthly_figures_for_the_groww_sync(groww_app):
+    client, _, _ = groww_app
+    r = client.get("/groww/monthly")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["source"] == "groww"
+    names = {f["name"].split()[0]: f for f in body["funds"]}
+    assert set(names) == {"Alpha", "Beta", "Gamma"}
+    assert names["Beta"]["held"] is False
+    assert names["Alpha"]["months"][0]["month"] == "2024-04"
+    assert body["unmatched"] == []
+
+
+def test_monthly_figures_need_a_groww_source(client):
+    r = client.get("/groww/monthly")
+    assert r.status_code == 409

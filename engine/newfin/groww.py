@@ -344,3 +344,80 @@ def load_codes(path: Path) -> dict[str, dict]:
 def save_codes(path: Path, mapping: dict[str, dict]) -> None:
     path.write_text(json.dumps(mapping, indent=2, ensure_ascii=False, sort_keys=True) + "\n",
                     encoding="utf-8")
+
+
+# --- Month-end positions, for the dashboard's monthly snapshots ------------------
+
+
+def _month_end(year: int, month: int) -> date:
+    first_next = date(year + (month == 12), month % 12 + 1, 1)
+    return first_next - timedelta(days=1)
+
+
+def _months(start: date, end: date) -> list[tuple[str, date]]:
+    """(YYYY-MM, valuation date) from start's month to end's month.
+
+    The valuation date is the month's last day, or `end` itself for the month
+    containing it, so the current month is valued today rather than in future.
+    """
+    out = []
+    y, m = start.year, start.month
+    while (y, m) <= (end.year, end.month):
+        when = min(_month_end(y, m), end)
+        out.append((f"{y:04d}-{m:02d}", when))
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    return out
+
+
+def monthly_positions(portfolio: Portfolio, history: HistoryFn, today: date) -> list[dict]:
+    """Each fund's units, amount invested, NAV and value at every month end.
+
+    Built from the transactions, so it is exact for every month the statement
+    covers. A fund appears in every month it is held. The month it is fully
+    redeemed is included with zero value so the exit is booked as money out;
+    months after that are omitted until it is bought again. `invested` follows the engine's cost basis rule: purchases minus
+    redemption proceeds, never below zero.
+    """
+    from .market import nav_on
+
+    out = []
+    for h in portfolio.holdings:
+        if not h.amfi_code or not h.transactions:
+            continue
+        series = history(h.amfi_code)
+        txns = sorted(h.transactions, key=lambda t: t.date)
+        months = []
+        held_before = False
+        for month, when in _months(txns[0].date, today):
+            done = [t for t in txns if t.date <= when]
+            units = sum(t.units or 0 for t in done if t.kind == TxnKind.BUY) \
+                - sum(t.units or 0 for t in done if t.kind == TxnKind.SELL)
+            if abs(units) < UNIT_TOLERANCE:
+                units = 0.0
+            invested = max(sum(t.amount for t in done if t.kind == TxnKind.BUY)
+                           - sum(t.amount for t in done if t.kind == TxnKind.SELL), 0.0)
+            priced = nav_on(series, when)
+            if priced is None:
+                raise ValueError(f"No NAV within 10 days of {when} for AMFI code {h.amfi_code}")
+            _, nav = priced
+            units = round(max(units, 0.0), 4)
+            if units == 0 and not held_before:
+                continue         # not held this month
+            months.append({
+                "month": month,
+                "units": units,
+                "invested": round(invested, 2) if units > 0 else 0.0,
+                "nav": nav,
+                "value": round(units * nav, 2),
+            })
+            # A zero month books the exit as money out; later months are skipped
+            # until the fund is bought again.
+            held_before = units > 0
+        out.append({
+            "name": h.name,
+            "amfi_code": h.amfi_code,
+            "asset_class": h.asset_class.value,
+            "held": bool(months) and months[-1]["units"] > 0,
+            "months": months,
+        })
+    return out

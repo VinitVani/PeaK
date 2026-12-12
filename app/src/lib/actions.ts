@@ -30,6 +30,8 @@ import {
 import { backfillHistory, captureToday, checkIn, clearHoldingHistory, clearMonthHistory } from "./daily";
 import { actionConn, closeDb, dbForProfile, holdings, snapshots, snapshotEntries } from "./db";
 import { seedDemo } from "./db/seed-demo.mjs";
+import { engineGrowwMonthly } from "./engine";
+import { applySync } from "./groww-sync";
 import { DEFAULT_OLLAMA_URL } from "./ollama";
 import { generateReview } from "./review";
 import { clearManualLink, parseGrowwUrl, refreshLookThrough, setManualLink } from "./fund-portfolios";
@@ -361,6 +363,37 @@ export async function sendTestDigest(fd: FormData) {
 }
 
 // ---------- Daily ----------
+
+/**
+ * Writes the engine's Groww figures into this profile's holdings and monthly history.
+ * The plan is recomputed here from a fresh engine call; the form only carries the
+ * user's "same fund" links, which applySync validates.
+ */
+export async function syncGrowwAction(fd: FormData) {
+  const { db, profile } = await actionConn(str(fd, "profileId"));
+  if (profile.isDemo) redirect("/funds?sync_error=demo");
+  const res = await engineGrowwMonthly();
+  if (!res.ok) redirect("/funds?sync_error=engine");
+
+  const links = new Map<string, number>();
+  for (const [key, raw] of fd.entries()) {
+    if (!key.startsWith("link_") || typeof raw !== "string" || raw === "new") continue;
+    const id = Number(raw);
+    if (Number.isInteger(id) && id > 0) links.set(key.slice(5), id);
+  }
+
+  let result;
+  try {
+    result = applySync(db, res.data, currentMonth(), links);
+  } catch {
+    redirect("/funds?sync=preview&sync_error=stale");
+  }
+  // DAILY-10: a linked holding changed scheme code, so its stored prices belong to nothing.
+  for (const id of result.linked) clearHoldingHistory(db, id);
+  await captureToday(db);
+  revalidateAll();
+  redirect(`/funds?synced=${result.monthsWritten}`);
+}
 
 export async function rebuildHistory(fd: FormData) {
   const { db } = await actionConn(str(fd, "profileId"));
