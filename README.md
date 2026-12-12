@@ -1,9 +1,9 @@
 # peAk
 
-A private, local-first portfolio assistant for Indian investors. Your bank
-balances, mutual funds, stocks, bonds and retirement accounts on one screen,
-with an AI agent that can investigate questions about them without ever
-inventing a number.
+A private, local-first portfolio assistant for Indian investors. Your Groww
+mutual funds and stocks on one screen, with no manual data entry: every
+holding, cost and month of history is calculated from Groww's own reports and
+market prices.
 
 Everything runs on your own machine. Portfolio data never leaves it, except
 what you choose to send to an AI provider.
@@ -33,7 +33,7 @@ Work in progress. The engine now runs as a local service and the dashboard talks
 | Dashboard (`app/`) | Working, in five pages. **Today:** net worth, what moved, what needs attention. **Portfolio:** every holding, allocation, look-through, Groww sync. **Plan:** rebalancing, goal, tax. **History:** charts and monthly updates. **Review:** local AI monthly review |
 | Engine (`engine/`) | Working: Groww and CAS import, analytics, agent tools, multi-agent advisor, as a CLI and as a local service. 372 offline tests |
 | Dashboard ↔ engine link | Working: Groww-synced funds use the engine's transaction-based XIRR on every page; Settings shows the engine's status |
-| Groww mutual fund import | Working: reads Groww's order history export, matches each fund to its AMFI code by NAV history, and syncs month-end figures into the dashboard from Portfolio, with a preview first |
+| Groww import | Working: mutual funds from the order history (each fund matched to its AMFI code by NAV history) and stocks from the order history plus holdings statement (splits, bonuses and demergers handled, every quantity reconciled). Syncs into the dashboard from Portfolio, with a preview first |
 | "Ask" panel: AI agent with a live trace and cited figures | Planned |
 
 ## Run it
@@ -65,9 +65,11 @@ npm run engine      # terminal 1: engine on http://127.0.0.1:8765
 npm run dev         # terminal 2: dashboard on http://localhost:3000
 ```
 
-**Your data:** download the Mutual Funds order history from Groww (Reports, as
-Excel) and put the .xlsx in `engine/data/groww/`. The engine picks it up
-automatically; without it, it uses a synthetic demo portfolio. Settings →
+**Your data:** from Groww's Reports page, download as Excel the Mutual Funds
+order history, the Stocks order history and the Stocks holdings statement, and
+put them in `engine/data/groww/`. The engine picks them up automatically;
+without them, it uses a synthetic demo portfolio. After buying or selling,
+download fresh reports and press Sync from Groww on Portfolio. Settings →
 Analytics engine shows which one it is reading. Endpoints: `GET /health`, `GET /report`, `GET /tools`,
 `POST /tools/{name}`, `POST /reload`.
 
