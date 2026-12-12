@@ -180,6 +180,8 @@ export type GrowwFund = {
   amfi_code?: string | null;
   symbol?: string;
   ticker?: string;
+  /** Every symbol a stock is known by: its ticker and the symbols in its Groww orders. */
+  aliases?: string[];
   isin?: string;
   asset_class: string;
   held: boolean;

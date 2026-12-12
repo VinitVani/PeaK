@@ -41,7 +41,10 @@ const baseSymbol = (s: string) => s.replace(/\.(NS|BO)$/i, "").toUpperCase();
 /** The holding a Groww fund or stock corresponds to, if any. */
 function matches(h: HoldingRow, f: GrowwFund): boolean {
   if (f.kind === "mf") return h.type === "mf" && h.priceSource === "mfapi" && !!f.amfi_code && h.symbol === f.amfi_code;
-  return h.type === "stock" && h.priceSource === "yahoo" && !!h.symbol && !!f.ticker && baseSymbol(h.symbol) === baseSymbol(f.ticker);
+  if (h.type !== "stock" || h.priceSource !== "yahoo" || !h.symbol || !f.ticker) return false;
+  // A holding recorded under an exchange symbol (SETFNIF50) is the same stock as a renamed Yahoo ticker (SBINIFTY50).
+  const names = new Set([f.ticker, ...(f.aliases ?? [])].map(baseSymbol));
+  return names.has(baseSymbol(h.symbol));
 }
 
 const fundKey = (f: GrowwFund) => (f.kind === "mf" ? `mf:${f.amfi_code}` : `stock:${f.ticker}`);

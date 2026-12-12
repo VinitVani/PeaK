@@ -237,3 +237,21 @@ def test_securities_without_a_market_price_are_left_out_and_named(tmp_path):
 def test_numeric_symbols_are_kept_as_written():
     assert groww_stocks._symbol(976325.0) == "976325"
     assert groww_stocks._symbol(" RELIANCE ") == "RELIANCE"
+
+
+def test_stocks_carry_every_symbol_they_are_known_by(tmp_path):
+    rows = ORDERS + [("SBI NIFTY 50 ETF", "SETFNIF50", "INF200K01JB3", "BUY", 2, 500.0, "NSE", "11",
+                      "01-11-2024 10:00 AM", "Executed")]
+    write_orders(tmp_path / ORDERS_FILE, rows=rows)
+    write_holdings(tmp_path / HOLDINGS_FILE, rows=HOLDINGS + [("SBI NIFTY 50 ETF", "INF200K01JB3", 2, 250.0, 500.0, 250.0, 500.0, 0.0)])
+
+    def ticker(isin):
+        return "SBINIFTY50.NS" if isin == "INF200K01JB3" else fake_ticker(isin)
+
+    def history(t):
+        return daily(date(2024, 1, 1), date(2026, 12, 31), 250.0) if t == "SBINIFTY50.NS" else fake_history(t)
+
+    result = groww_stocks.load(tmp_path, fake_splits, ticker, history)
+    etf = next(f for f in groww_stocks.monthly_positions(result, history, date(2026, 12, 13)) if f["name"].startswith("SBI"))
+    assert etf["ticker"] == "SBINIFTY50.NS"
+    assert etf["aliases"] == ["SBINIFTY50", "SETFNIF50"]

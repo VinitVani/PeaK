@@ -84,6 +84,9 @@ class StockImport:
     portfolio: Portfolio
     #: Yahoo ticker per ISIN, e.g. "RELIANCE.NS".
     tickers: dict[str, str] = field(default_factory=dict)
+    #: Every symbol a stock is known by (order symbols and the ticker), per ISIN, so a
+    #: holding recorded under an exchange symbol still matches a renamed Yahoo ticker.
+    aliases: dict[str, list[str]] = field(default_factory=dict)
     carve_outs: list[CarveOut] = field(default_factory=list)
 
 
@@ -203,6 +206,7 @@ def build(orders: list[Order], held: dict[str, Held], splits: SplitsFn, ticker_f
             continue
         symbol = ticker.rsplit(".", 1)[0]
         out.tickers[isin] = ticker
+        out.aliases[isin] = sorted({symbol, *(o.symbol for o in os_)})
         events = sorted(splits(ticker))
 
         txns = []
@@ -237,6 +241,7 @@ def build(orders: list[Order], held: dict[str, Held], splits: SplitsFn, ticker_f
             problems.append(f"{h.name}: held but has no orders, and no ticker could be found for {isin}")
             continue
         out.tickers[isin] = ticker
+        out.aliases[isin] = [ticker.rsplit(".", 1)[0]]
         series = history(ticker)
         listed = min(series) if series else as_of
         out.portfolio.holdings.append(Holding(
@@ -351,6 +356,7 @@ def monthly_positions(result: StockImport, history: HistoryFn, today: date) -> l
             "kind": "stock",
             "symbol": h.symbol,
             "ticker": result.tickers[h.isin],
+            "aliases": result.aliases.get(h.isin, [h.symbol]),
             "isin": h.isin,
             "asset_class": h.asset_class.value,
             "held": bool(months) and months[-1]["units"] > 0,
