@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# Blocks a commit that would introduce a live credential.
+#
+# Scans STAGED CONTENT, not the working tree — so it catches a secret pasted
+# into a file that is otherwise legitimate.
+#
+# Patterns use length thresholds so that placeholders survive:
+#   sk-ant-...      in .env.example   -> not matched
+#   sk-ant-test     in tests/         -> not matched
+#
+# Enable once per clone:  git config core.hooksPath .githooks
+# Bypass (never routine): git commit --no-verify
+
+set -uo pipefail
+
+fail=0
+red()  { printf '\033[31m%s\033[0m\n' "$*"; }
+warn() { printf '\033[33m%s\033[0m\n' "$*"; }
+
+# --- 1. Never commit an env file ------------------------------------------
+if git diff --cached --name-only | grep -qE '(^|/)\.env$|(^|/)\.env\.[a-z]+$'; then
+    if ! git diff --cached --name-only | grep -qE '(^|/)\.env\.example$'; then
+        red "BLOCKED: an .env file is staged."
+        red "  .env holds live credentials and must never be committed."
+        fail=1
+    fi
+fi
+
+# --- 2. Never commit a financial statement --------------------------------
+# A CAS PDF or AMC spreadsheet is a person's entire portfolio. The .gitignore
+# covers these, but `git add -f` bypasses .gitignore — and that is exactly how
+# a real client statement got committed locally once. The hook is the layer
+# that -f does not skip.
+staged_docs=$(git diff --cached --name-only \
+    | grep -iE '\.(pdf|xlsx|xls|csv)$' \
+    | grep -viE '^(docs|tests/fixtures)/' || true)
+if [ -n "$staged_docs" ]; then
+    red "BLOCKED: a statement-shaped file is staged."
+    printf '%s\n' "$staged_docs" | sed 's/^/    /'
+    red "  These hold portfolio data. If this is genuinely a test fixture,"
+    red "  put it under tests/fixtures/ and confirm it contains no real data."
+    fail=1
+fi
+
+# --- 3. Live credential patterns ------------------------------------------
+# name|regex
+patterns=(
+    "Google/Gemini API key|AIzaSy[A-Za-z0-9_-]{33}"
+    "Groq API key|gsk_[A-Za-z0-9]{50,}"
+    "LLM proxy key (prohibited — docs/08 §6.2)|sk-tm-[A-Za-z0-9]{20,}"
+    "Anthropic API key|sk-ant-api[0-9]{2}-[A-Za-z0-9_-]{20,}"
+    "OpenAI API key|sk-proj-[A-Za-z0-9_-]{20,}"
+    # \b matters: without it this matched any identifier containing "re_",
+    # e.g. test_link_requests_a(re_rate)_limited_per_email. Resend keys are
+    # re_<8-12 chars>_<20+ chars>, so the shape is specific enough to require.
+    "Resend API key|\bre_[A-Za-z0-9]{6,14}_[A-Za-z0-9]{16,}"
+    # A Gmail app password is 16 lowercase letters — too generic to match on
+    # its own, so the variable name is what gets caught.
+    'SMTP password|NEWFIN_SMTP_PASSWORD=[^[:space:]]+'
+    "AWS access key id|AKIA[0-9A-Z]{16}"
+    "Private key block|BEGIN [A-Z ]*PRIVATE KEY"
+    "Generic bearer token|[Bb]earer [A-Za-z0-9_-]{40,}"
+)
+
+staged=$(git diff --cached --name-only --diff-filter=ACM)
+[ -z "$staged" ] && exit 0
+
+# Report location only — NEVER the matched value. A hook that prints the
+# secret it caught leaks it into terminal scrollback and CI logs, which is
+# the problem it exists to prevent.
+while IFS= read -r file; do
+    [ -z "$file" ] && continue
+    # The scanner defines the patterns it looks for, so it matches itself by
+    # construction — it blocked its own commit once. Skipped deliberately;
+    # the trade-off is that a real secret pasted into this file would pass,
+    # which is why it stays short and gets read on every change.
+    [ "$file" = ".githooks/pre-commit" ] && continue
+    content=$(git show ":$file" 2>/dev/null) || continue
+    for entry in "${patterns[@]}"; do
+        name="${entry%%|*}"
+        regex="${entry#*|}"
+        lines=$(printf '%s\n' "$content" | grep -nE "$regex" | cut -d: -f1 | tr '\n' ',' | sed 's/,$//')
+        if [ -n "$lines" ]; then
+            red "BLOCKED: $name"
+            red "  $file — line(s) $lines  [value withheld]"
+            fail=1
+        fi
+    done
+done <<< "$staged"
+
+if [ "$fail" -ne 0 ]; then
+    echo
+    warn "Nothing was committed."
+    warn "If the match is a placeholder, widen the pattern in .githooks/pre-commit"
+    warn "rather than using --no-verify."
+    exit 1
+fi
+
+exit 0

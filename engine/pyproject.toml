@@ -1,0 +1,36 @@
+[project]
+name = "peak-engine"
+version = "0.3.0"
+description = "Personal portfolio analytics and AI review for Indian investors"
+requires-python = ">=3.11"
+dependencies = [
+    "casparser>=1.3.0",
+    "yfinance>=1.5.0",
+    "requests>=2.32.0",
+    "openpyxl>=3.1.0",
+    "click>=8.1.0",
+    "rich>=13.0.0",
+    "PyYAML>=6.0",
+]
+
+[project.optional-dependencies]
+# At least one AI provider is needed for `newfin advise`.
+claude = ["anthropic>=0.40.0"]
+gemini = ["google-genai>=2.0.0"]
+# reportlab is only needed to generate synthetic CAS fixtures for tests.
+dev = ["pytest>=8.0.0", "reportlab>=4.0.0"]
+all = ["anthropic>=0.40.0", "google-genai>=2.0.0", "pytest>=8.0.0", "reportlab>=4.0.0"]
+
+[project.scripts]
+newfin = "newfin.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["newfin*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["error"]

@@ -1,0 +1,16 @@
+casparser>=1.3.0          # CAMS/KFintech + NSDL/CDSL CAS PDF parsing
+yfinance>=1.5.0           # equity prices (NSE/BSE via .NS/.BO suffix)
+requests>=2.32.0          # MFAPI.in NAV lookups
+openpyxl>=3.1.0           # AMC monthly portfolio disclosure spreadsheets
+click>=8.1.0              # CLI
+rich>=13.0.0             # terminal tables
+PyYAML>=6.0               # the Investment Policy file — human-edited, so it needs comments
+
+# AI providers — install at least one. Selection is automatic based on which
+# API key is present; see .env.example.
+anthropic>=0.40.0         # Claude
+google-genai>=2.0.0       # Gemini (has a free tier)
+
+
+pytest>=8.0.0             # tests
+reportlab>=4.0.0          # generates synthetic CAS PDFs for testing ingest

@@ -1,0 +1,367 @@
+@import "tailwindcss";
+
+/* ---------- Design tokens — "The Ledger" ----------
+   PeaK's visual language: a private-wealth instrument, not a SaaS dashboard.
+   Neutrals are porcelain & warm ink (light) / warm charcoal (dark); the shell is
+   vault green in both themes; the single accent is burnished brass. Type is a trio:
+   Fraunces (display serif: page titles + hero numerals), Inter (body), IBM Plex Mono
+   (micro-labels, timestamps, badges — the "instrument chrome").
+   All pairs below hold WCAG AA (see git history for the contrast table). */
+:root {
+  color-scheme: light;
+  --page: #f1efe9;
+  --surface: #fbfaf6;
+  --surface-2: #f3f1ea;
+  --surface-3: #eae7dd;
+  --ink: #1c1e17;
+  --ink-2: #585d50;
+  --muted: #767a6b;
+  --grid: #e6e3d8;
+  --axis: #cfccbe;
+  --border: #e2dfd3;
+  --border-strong: #c8c4b4;
+  --good: #1c7a43;
+  --good-bg: #e3efe0;
+  --bad: #b23a2f;
+  --bad-bg: #f9e8e3;
+  --warn: #8a6200;
+  --warn-bg: #f5ecd0;
+  --accent: #7d5c1b; /* burnished brass */
+  --accent-bg: #f1e8d0;
+  --on-accent: #fffdf5;
+  --shadow: 0 1px 2px rgba(28, 26, 18, 0.05);
+  --shadow-md: 0 8px 24px rgba(28, 26, 18, 0.14), 0 2px 6px rgba(28, 26, 18, 0.06);
+
+  /* vault-green shell — dark in both themes */
+  --side: #12170f;
+  --side-2: #1c231a;
+  --side-ink: #f0efe4;
+  --side-ink-2: #99a08d;
+  --side-border: rgba(240, 239, 228, 0.08);
+  --side-accent: #d3a84c; /* brass reads light on the shell */
+
+  --c-equity: #2a78d6;
+  --c-debt: #eb6834;
+  --c-cash: #1baf7a;
+  --c-hybrid: #eda100;
+  --c-gold: #e87ba4;
+  --c-other: #008300;
+  --c-neutral: #8b93a1;
+  --c-pos: #2a78d6;
+  --c-neg: #e34948;
+  /* UI-11: equity mix (sequential blue, validated contrast) */
+  --c-eq-index: #184f95;
+  --c-eq-active: #2a78d6;
+  --c-eq-stocks: #5598e7;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: #131510;
+    --surface: #1b1e16;
+    --surface-2: #22261c;
+    --surface-3: #2b2f23;
+    --ink: #edecdf;
+    --ink-2: #b3b5a4;
+    --muted: #8b8e7d;
+    --grid: #262a1e;
+    --axis: #3a3e2f;
+    --border: #2b2e22;
+    --border-strong: #3f4334;
+    --good: #58bb7c;
+    --good-bg: rgba(88, 187, 124, 0.13);
+    --bad: #e5806e;
+    --bad-bg: rgba(229, 128, 110, 0.13);
+    --warn: #d9b34c;
+    --warn-bg: rgba(217, 179, 76, 0.12);
+    --accent: #d3a84c;
+    --accent-bg: rgba(211, 168, 76, 0.14);
+    --on-accent: #201700;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.4);
+
+    --side: #0d100a;
+    --side-2: #171b12;
+    --side-ink: #f0efe4;
+    --side-ink-2: #8f967f;
+    --side-border: rgba(240, 239, 228, 0.07);
+    --side-accent: #d3a84c;
+
+    --c-equity: #3987e5;
+    --c-debt: #d95926;
+    --c-cash: #199e70;
+    --c-hybrid: #c98500;
+    --c-gold: #d55181;
+    --c-other: #008300;
+    --c-neutral: #6f7883;
+    --c-pos: #3987e5;
+    --c-neg: #e66767;
+    --c-eq-index: #9ec5f4;
+    --c-eq-active: #3987e5;
+    --c-eq-stocks: #256abf;
+  }
+}
+
+@theme inline {
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-muted: var(--muted);
+  --color-grid: var(--grid);
+  --color-axis: var(--axis);
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-good: var(--good);
+  --color-good-bg: var(--good-bg);
+  --color-bad: var(--bad);
+  --color-bad-bg: var(--bad-bg);
+  --color-warn: var(--warn);
+  --color-warn-bg: var(--warn-bg);
+  --color-accent: var(--accent);
+  --color-accent-bg: var(--accent-bg);
+  --color-on-accent: var(--on-accent);
+  --color-side: var(--side);
+  --color-side-2: var(--side-2);
+  --color-side-ink: var(--side-ink);
+  --color-side-ink-2: var(--side-ink-2);
+  --color-side-line: var(--side-border);
+  --color-side-accent: var(--side-accent);
+  --font-sans: var(--font-inter), system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: var(--font-fraunces), "Iowan Old Style", Georgia, serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, "SF Mono", Menlo, monospace;
+  --shadow-card: var(--shadow);
+  --shadow-pop: var(--shadow-md);
+}
+
+/* ---------- Base ---------- */
+html {
+  background: var(--page);
+  color: var(--ink);
+  font-family: var(--font-inter), system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-feature-settings: "cv11", "ss01", "ss03";
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: var(--accent-bg);
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Money set in the display serif needs lining figures, never oldstyle. */
+.num-display {
+  font-variant-numeric: lining-nums;
+}
+
+/* Uppercase micro label — mono, wide-tracked: KPI names, table headers, eyebrows. */
+.label {
+  font-family: var(--font-plex-mono), ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 10.5px;
+  line-height: 1;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+/* Card: hairline only — the surface shift does the lifting, not a shadow. */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+
+/* Topographic contour motif (it's called PeaK) — shell and auth backdrops only. */
+.contours {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='600' viewBox='0 0 600 600' fill='none' stroke='%23f0efe4' stroke-opacity='0.05' stroke-width='1.2'%3E%3Cpath d='M170 96c74-8 148 26 166 84 18 57-22 118-96 138s-152-6-176-62c-24-57 32-152 106-160z'/%3E%3Cpath d='M178 132c56-6 112 20 126 64 14 43-17 89-73 104s-115-5-133-47c-18-43 24-115 80-121z'/%3E%3Cpath d='M186 168c38-4 76 14 86 44 10 29-12 61-50 71s-79-3-91-32c-12-29 17-79 55-83z'/%3E%3Cpath d='M194 204c20-2 40 7 45 23 5 15-6 32-26 37s-41-2-47-17c-6-15 8-41 28-43z'/%3E%3Cpath d='M436 340c66 10 112 62 102 116s-72 88-138 78-112-62-102-116 72-88 138-78z'/%3E%3Cpath d='M430 380c44 7 75 41 68 77s-48 59-92 52-75-41-68-77 48-59 92-52z'/%3E%3Cpath d='M424 420c22 3 38 21 34 39s-24 29-46 26-38-21-34-39 24-29 46-26z'/%3E%3Cpath d='M0 520c90-40 180-30 260 10s170 50 260 10'/%3E%3Cpath d='M0 560c90-40 180-30 260 10s170 50 260 10'/%3E%3C/svg%3E");
+  background-size: 600px 600px;
+}
+
+/* ---------- Form controls ---------- */
+input:not([type="radio"]):not([type="checkbox"]),
+select,
+textarea {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  height: 38px;
+  padding: 0 11px;
+  font: inherit;
+  font-size: 14px;
+  min-width: 0;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+textarea {
+  height: auto;
+  padding: 9px 11px;
+}
+input::placeholder {
+  color: var(--muted);
+}
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-bg);
+}
+input[type="number"],
+input[inputmode="decimal"] {
+  font-variant-numeric: tabular-nums;
+}
+input[type="radio"] {
+  accent-color: var(--accent);
+}
+select {
+  appearance: none;
+  padding-right: 32px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23878b7c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+}
+
+/* Table inputs are compact */
+table input:not([type="radio"]) {
+  height: 34px;
+  padding: 0 9px;
+  background: var(--surface-2);
+  border-color: transparent;
+}
+table input:not([type="radio"]):hover {
+  border-color: var(--border-strong);
+}
+table input:not([type="radio"]):focus {
+  background: var(--surface);
+}
+
+.recharts-wrapper,
+.recharts-surface {
+  outline: none;
+}
+
+/* Live price marker: a steady brass-ringed dot. Status that isn't changing
+   holds still — motion is reserved for things that actually move. */
+.live-dot {
+  box-shadow: 0 0 0 3px var(--good-bg);
+}
+
+/* Pages settle in rather than snap in. */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.rise {
+  animation: rise-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* ---------- Motion system ----------
+   Everything animates once, on entrance, with the same easing family; hover motion is
+   transform-only. The reduced-motion block below silences all of it. */
+@keyframes reveal-up {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.reveal {
+  opacity: 0;
+}
+.reveal.is-in {
+  animation: reveal-up 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--reveal-delay, 0ms);
+}
+/* When scripting is off/failed, content must not stay hidden. */
+@media (scripting: none) {
+  .reveal {
+    opacity: 1;
+  }
+}
+
+/* The masthead contours breathe — a 3-minute drift nobody consciously notices. */
+@keyframes contour-drift {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 600px 0;
+  }
+}
+.contours-drift {
+  animation: contour-drift 180s linear infinite;
+}
+
+/* Interactive figures and rows lift on hover; transform-only, layout never moves. */
+.hover-lift {
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.hover-lift:hover {
+  transform: translateY(-2px);
+}
+
+/* SVG line draw-in: set --draw-len to the path's length. */
+@keyframes draw-line {
+  from {
+    stroke-dashoffset: var(--draw-len, 600);
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.draw-line {
+  stroke-dasharray: var(--draw-len, 600);
+  animation: draw-line 1.4s cubic-bezier(0.33, 1, 0.68, 1) 0.15s both;
+}
+/* Horizontal bars (shares, tracks) grow in from the left. */
+@keyframes grow-x {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+.grow-x {
+  transform-origin: left;
+  animation: grow-x 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both;
+}
+
+@keyframes fade-in-late {
+  0%,
+  70% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+.fade-in-late {
+  animation: fade-in-late 2s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
