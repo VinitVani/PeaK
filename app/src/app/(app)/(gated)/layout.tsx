@@ -56,7 +56,7 @@ export default async function GatedLayout({ children }: { children: ReactNode })
   return (
     <>
       {strip}
-      <CommandPalette holdings={holdings.map((h) => ({ id: h.id, name: h.name, type: h.type }))} profileId={active.id} latestMonth={p.latestMonth} />
+      <CommandPalette holdings={holdings.map((h) => ({ id: h.id, name: h.name, type: h.type }))} profileId={active.id} />
       {children}
     </>
   );

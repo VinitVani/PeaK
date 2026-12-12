@@ -50,13 +50,13 @@ export function buildAlerts(i: AlertInputs): Alert[] {
   const dayOfMonth = Number(i.today.slice(8, 10));
   const thisMonth = currentMonth();
 
-  // Monthly update cadence.
+  // Groww sync cadence: figures run to the last synced month.
   if (i.latestMonth && i.latestMonth < thisMonth) {
     const prevMonth = addDaysIso(`${thisMonth}-01`, -1).slice(0, 7);
     if (i.latestMonth < prevMonth) {
-      warn.push({ tone: "warn", title: `Monthly update overdue`, body: `Last recorded ${monthLabel(i.latestMonth)}. Record ${monthLabel(prevMonth)} so history and XIRR stay accurate.`, href: `/snapshots/${prevMonth}` });
+      warn.push({ tone: "warn", title: "Sync from Groww", body: `Your figures run to ${monthLabel(i.latestMonth)}. Download fresh Groww reports and sync so history and XIRR stay accurate.`, href: "/portfolio?sync=preview#groww-sync" });
     } else if (dayOfMonth >= 25) {
-      neutral.push({ tone: "neutral", title: `Month-end update coming up`, body: `Record ${monthLabel(thisMonth)} in the last days of the month — live prices will prefill most values.`, href: `/snapshots/${thisMonth}` });
+      neutral.push({ tone: "neutral", title: "Month-end sync coming up", body: `Download fresh Groww reports near month end and sync to record ${monthLabel(thisMonth)}.`, href: "/portfolio?sync=preview#groww-sync" });
     }
   }
 

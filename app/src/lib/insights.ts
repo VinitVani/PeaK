@@ -65,12 +65,12 @@ export function buildInsights(p: Portfolio, s: Settings, live: LiveView | null):
     });
   }
 
-  // ---- Since last monthly update ----
+  // ---- Since the last synced month ----
   if (live && live.covered > 0 && p.latestMonth && Math.abs(live.change) >= Math.max(500, total * 0.001)) {
     out.push({
       tone: live.change > 0 ? "good" : "warn",
       category: "Momentum",
-      text: `On live prices the portfolio is ${inrDelta(live.change)} (${pctDelta(live.changePct ?? 0)}) versus your last monthly update.`,
+      text: `On live prices the portfolio is ${inrDelta(live.change)} (${pctDelta(live.changePct ?? 0)}) versus your last synced month.`,
     });
   }
 
@@ -115,7 +115,7 @@ export function buildInsights(p: Portfolio, s: Settings, live: LiveView | null):
       category: "Returns",
       text: `You're ${inrDelta(totalGainNow)} (${pctDelta(gp)}) ${totalGainNow >= 0 ? "above" : "below"} cost overall${
         Math.abs(gp) < 2 ? " — essentially at par, so it's too early to read anything into returns" : ""
-      }. Returns since tracking unlock after your second monthly update.`,
+      }. Returns since tracking unlock once there are two months of history.`,
     });
   }
 

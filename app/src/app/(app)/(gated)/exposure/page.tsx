@@ -55,7 +55,7 @@ export default async function ExposurePage({ searchParams }: PageProps<"/exposur
     return (
       <>
         <PageHeader eyebrow={`${profile.name} · Look-through`} title="What you own" />
-        <Empty icon={<IconLayers size={22} />} title="Nothing to look through yet" body="Add your holdings and record a monthly update first. This page then splits each fund into the companies, bonds and cash it holds." />
+        <Empty icon={<IconLayers size={22} />} title="Nothing to look through yet" body="Sync your Groww reports first, from Portfolio." />
       </>
     );
   }

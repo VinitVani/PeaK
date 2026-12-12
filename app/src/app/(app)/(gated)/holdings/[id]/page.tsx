@@ -3,10 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DrawdownChart, type DrawdownPoint } from "@/components/charts/drawdown-chart";
 import { HoldingHistory } from "@/components/charts/holding-history";
-import { DangerForm } from "@/components/danger-form";
 import { CountUp, Reveal } from "@/components/motion";
-import { Badge, Delta, Figure, FigureRow, LinkButton, PageHeader, Section, Td, Th } from "@/components/ui";
-import { setHoldingActive } from "@/lib/actions";
+import { Badge, Delta, Figure, FigureRow, PageHeader, Section, Td, Th } from "@/components/ui";
 import { readHoldingDaily, readHoldingPeaks } from "@/lib/daily";
 import { pageConn } from "@/lib/db";
 import { applyLivePrices, holdingRollingXirr, type EntryRow } from "@/lib/finance";
@@ -120,19 +118,8 @@ export default async function HoldingDossierPage({ params }: PageProps<"/holding
                 <span className="min-w-0 truncate">{part}</span>
               </span>
             ))}
-            {!holding.isActive && <Badge>Archived</Badge>}
+            {!holding.isActive && <Badge>Sold</Badge>}
           </span>
-        }
-        action={
-          <>
-            <LinkButton href={`/holdings/${holding.id}/edit`} variant="secondary">Edit holding</LinkButton>
-            <DangerForm
-              action={setHoldingActive.bind(null, conn.profile.id, holding.id, !holding.isActive)}
-              confirmText={holding.isActive ? `Archive "${holding.name}"? It will be hidden from new monthly updates; its history is kept.` : `Restore "${holding.name}"?`}
-              label={holding.isActive ? "Archive" : "Restore"}
-              variant="ghost"
-            />
-          </>
         }
         figures={
           summary ? (
@@ -182,7 +169,7 @@ export default async function HoldingDossierPage({ params }: PageProps<"/holding
             </FigureRow>
           ) : (
             <p className="text-[13.5px] text-ink-2">
-              This holding isn&apos;t part of the latest monthly update{holding.isActive ? "" : " (it's archived)"} — its recorded history is below.
+              {holding.isActive ? "This holding has no figures for the latest month" : "Fully sold"} — its history is below.
             </p>
           )
         }
@@ -234,16 +221,12 @@ export default async function HoldingDossierPage({ params }: PageProps<"/holding
       <Section
         label="History"
         title="Monthly journey"
-        meta={<span className="font-mono text-[11px] text-muted tnum">{entries.length} month{entries.length === 1 ? "" : "s"} recorded</span>}
+        meta={<span className="font-mono text-[11px] text-muted tnum">{entries.length} month{entries.length === 1 ? "" : "s"}</span>}
       >
         <Reveal delay={140}>
           {entries.length === 0 ? (
             <p className="text-[13.5px] text-ink-2">
-              Nothing recorded yet — add this holding&apos;s value in a{" "}
-              <Link href="/history" className="text-accent hover:underline rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
-                monthly update
-              </Link>
-              .
+              No history yet — it fills in from your Groww reports when you sync.
             </p>
           ) : (
             <div className="relative overflow-x-auto">

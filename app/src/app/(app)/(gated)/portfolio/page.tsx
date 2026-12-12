@@ -5,8 +5,7 @@ import { EquityMix, type MixSegment } from "@/components/charts/equity-mix";
 import { HoldingBars, type BarRow } from "@/components/charts/holding-bars";
 import { HoldingsTreemap, type TreemapItem } from "@/components/charts/holdings-treemap";
 import { GrowwSyncSection } from "@/components/groww-sync-section";
-import { HoldingRegister } from "@/components/holding-register";
-import { IconAlert, IconArrowRight, IconBriefcase, IconCalendar, IconCheck, IconPlus } from "@/components/icons";
+import { IconAlert, IconArrowRight, IconBriefcase, IconCheck } from "@/components/icons";
 import { CountUp, Reveal } from "@/components/motion";
 import { RefreshPrices } from "@/components/refresh-prices";
 import { Badge, ClassDot, Delta, Empty, Figure, FigureRow, LinkButton, PageHeader, Section, Td, Th } from "@/components/ui";
@@ -87,39 +86,22 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
   // The Groww sync is offered only when the engine is reading a real Groww statement.
   const engine = profile.isDemo ? null : await engineHealth(1500);
   const growwReady = Boolean(engine?.ok && engine.data.source === "groww");
-  if (holdings.length === 0) {
+  const p = await getPortfolio();
+  if (holdings.length === 0 || !p.latestMonth) {
     return (
       <>
         <PageHeader eyebrow={profile.name} title="Welcome to peAk" />
-        <Empty
-          icon={<IconBriefcase size={22} />}
-          title="Start by adding your holdings"
-          body="Add each bank account, mutual fund, stock, bond and retirement account once. Then record their values every month to see how everything moves together."
-          action={
-            <LinkButton href="/holdings/new">
-              Add first holding <IconArrowRight />
-            </LinkButton>
-          }
-        />
-      </>
-    );
-  }
-
-  const p = await getPortfolio();
-  if (!p.latestMonth) {
-    return (
-      <>
-        <PageHeader eyebrow={profile.name} title="Almost there" />
-        <Empty
-          icon={<IconCalendar size={22} />}
-          title="Record your first monthly update"
-          body={`You have ${holdings.length} holding${holdings.length > 1 ? "s" : ""}. Enter their current values to build your first snapshot.`}
-          action={
-            <LinkButton href={`/snapshots/${currentMonth()}`}>
-              Enter this month&apos;s values <IconArrowRight />
-            </LinkButton>
-          }
-        />
+        {growwReady ? (
+          <div id="groww-sync" className="scroll-mt-24">
+            <GrowwSyncSection db={db} profileId={profile.id} preview={sync === "preview"} />
+          </div>
+        ) : (
+          <Empty
+            icon={<IconBriefcase size={22} />}
+            title="Start with your Groww reports"
+            body="Download your mutual fund order history and both stock reports from Groww's Reports page, put them in the engine's Groww folder (engine/data/groww), and start the engine with npm run engine. The sync then appears here."
+          />
+        )}
       </>
     );
   }
@@ -201,7 +183,6 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
     }))
     .sort((a, b) => b.value - a.value);
 
-  const linkedWithoutUnits = p.holdings.filter((h) => linkedIds.has(h.id) && h.units === null).length;
 
   return (
     <>
@@ -228,15 +209,6 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
                       {live.covered}/{p.holdings.length} holdings{fetchedAt ? ` · ${timeLabel(fetchedAt)}` : ""}
                     </span>
                   </span>
-                ) : lastAttempt && linkedWithoutUnits > 0 ? (
-                  // UI-07: say why nothing is live instead of "fetching…" forever.
-                  <span className="text-muted">
-                    record units for linked holdings in the{" "}
-                    <Link href={`/snapshots/${p.latestMonth}`} className={inlineLink}>
-                      monthly update
-                    </Link>{" "}
-                    to see live values
-                  </span>
                 ) : lastAttempt ? (
                   <span className="text-muted">no live prices available yet</span>
                 ) : (
@@ -249,12 +221,8 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
         action={
           <>
             {live.linked > 0 && <RefreshPrices profileId={profile.id} lastAttemptAt={lastAttempt} />}
-            <LinkButton href="/holdings/new" variant="secondary">
-              <IconPlus /> Add holding
-            </LinkButton>
-            <LinkButton href={`/snapshots/${currentMonth()}`} variant={isStale ? "primary" : "secondary"}>
-              {isStale ? `Update ${monthLabel(currentMonth())}` : "Edit this month"}
-              <IconArrowRight />
+            <LinkButton href="/portfolio?sync=preview#groww-sync" variant={isStale ? "primary" : "secondary"}>
+              Sync from Groww <IconArrowRight />
             </LinkButton>
           </>
         }
@@ -455,9 +423,18 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
       )}
 
       {archived.length > 0 && (
-        <Section label="Kept for history" title="Archived" meta="Hidden from monthly updates · history is kept">
+        <Section label="Kept for history" title="Sold" meta="fully sold · kept so returns and history stay complete">
           <Reveal delay={60}>
-            <HoldingRegister rows={archived} profileId={profile.id} valueById={new Map(p.holdings.map((h) => [h.id, h.value]))} totalValue={p.totalValue} />
+            <ul className="grid gap-x-10 gap-y-2 text-[13px] sm:grid-cols-2">
+              {archived.map((h) => (
+                <li key={h.id} className="flex items-center gap-2 min-w-0">
+                  <ClassDot assetClass={h.assetClass} />
+                  <Link href={`/holdings/${h.id}`} className="truncate text-ink-2 hover:text-accent transition-colors">
+                    {h.name}
+                  </Link>
+                </li>
+              ))}
+            </ul>
           </Reveal>
         </Section>
       )}

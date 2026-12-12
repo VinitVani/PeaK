@@ -46,14 +46,10 @@ export default async function PlanPage() {
         <Empty
           icon={noHoldings ? <IconBriefcase size={22} /> : <IconCalendar size={22} />}
           title="Nothing to plan yet"
-          body={
-            noHoldings
-              ? "Add your holdings first — rebalancing, the index test, the goal line and the tax lens all start from what you own."
-              : "Record your first monthly update — every plan on this page is rehearsed against those numbers."
-          }
+          body="Sync your Groww reports first — rebalancing, the index test, the goal line and the tax lens all start from what you own."
           action={
-            <LinkButton href={noHoldings ? "/holdings/new" : `/snapshots/${currentMonth()}`}>
-              {noHoldings ? "Add first holding" : "Enter this month's values"} <IconArrowRight />
+            <LinkButton href="/portfolio?sync=preview#groww-sync">
+              Sync from Groww <IconArrowRight />
             </LinkButton>
           }
         />

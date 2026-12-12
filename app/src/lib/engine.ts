@@ -173,7 +173,18 @@ export function callEngineTool(name: string, args: Record<string, unknown> = {},
 }
 
 export type GrowwMonth = { month: string; units: number; invested: number; nav: number; value: number };
-export type GrowwFund = { name: string; amfi_code: string; asset_class: string; held: boolean; months: GrowwMonth[] };
+/** A Groww fund or stock. Funds carry `amfi_code`; stocks carry `ticker` (e.g. "RELIANCE.NS") and `isin`. */
+export type GrowwFund = {
+  name: string;
+  kind: "mf" | "stock";
+  amfi_code?: string | null;
+  symbol?: string;
+  ticker?: string;
+  isin?: string;
+  asset_class: string;
+  held: boolean;
+  months: GrowwMonth[];
+};
 export type GrowwMonthly = { source: "groww"; as_of: string; statement: string[]; funds: GrowwFund[]; unmatched: string[] };
 
 /** Month-end figures per Groww fund. The first call downloads NAV histories, so it can be slow. */

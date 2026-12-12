@@ -68,11 +68,11 @@ export default async function TodayPage() {
         <PageHeader eyebrow={profile.name} title={greeting()} subtitle={dateLabel} />
         <Empty
           icon={<IconBriefcase size={22} />}
-          title="Start by adding your holdings"
-          body="Once your holdings and a first monthly update are in, this page becomes your daily briefing."
+          title="Start with your Groww reports"
+          body="Download your mutual fund order history and stock reports from Groww, put them in the engine's Groww folder, then sync. This page then becomes your daily briefing."
           action={
-            <LinkButton href="/holdings/new">
-              Add first holding <IconArrowRight />
+            <LinkButton href="/portfolio?sync=preview#groww-sync">
+              Sync from Groww <IconArrowRight />
             </LinkButton>
           }
         />
@@ -86,11 +86,11 @@ export default async function TodayPage() {
         <PageHeader eyebrow={profile.name} title={greeting()} subtitle={dateLabel} />
         <Empty
           icon={<IconCalendar size={22} />}
-          title="Record your first monthly update"
-          body="Daily tracking starts from the units and values in your first snapshot."
+          title="Sync from Groww"
+          body="Daily tracking starts once your Groww reports have been synced."
           action={
-            <LinkButton href={`/snapshots/${currentMonth()}`}>
-              Enter this month&apos;s values <IconArrowRight />
+            <LinkButton href="/portfolio?sync=preview#groww-sync">
+              Sync from Groww <IconArrowRight />
             </LinkButton>
           }
         />
@@ -229,7 +229,7 @@ export default async function TodayPage() {
       ? {
           key,
           title,
-          subtitle: "Each holding's market move over the window — SIPs, monthly updates and new holdings are new money, not gains.",
+          subtitle: "Each holding's market move over the window — purchases, sales and new holdings are new money, not gains.",
           total: a.total,
           pct: movePct(a),
           range: `${dateShort(a.from)} → ${dateShort(a.to)}`,
@@ -504,14 +504,14 @@ export default async function TodayPage() {
               ))}
               <li className="flex items-center justify-between gap-3 py-2.5 text-[13px] first:pt-0 last:pb-0">
                 <span className="min-w-0">
-                  <span className="block font-medium">Monthly update</span>
-                  <span className="font-mono text-[11px] text-muted">{p.latestMonth < currentMonth() ? `${monthLabel(currentMonth())} not recorded yet` : `${monthLabel(p.latestMonth)} recorded`}</span>
+                  <span className="block font-medium">Groww sync</span>
+                  <span className="font-mono text-[11px] text-muted">{p.latestMonth < currentMonth() ? `figures run to ${monthLabel(p.latestMonth)}` : `up to date for ${monthLabel(p.latestMonth)}`}</span>
                 </span>
                 <Link
-                  href={`/snapshots/${currentMonth()}`}
+                  href="/portfolio?sync=preview#groww-sync"
                   className="whitespace-nowrap rounded-sm text-[12.5px] font-medium text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
-                  {p.latestMonth < currentMonth() ? "Record" : "Edit"}
+                  Sync
                 </Link>
               </li>
             </ul>

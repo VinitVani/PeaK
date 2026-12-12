@@ -1,6 +1,5 @@
 "use server";
 
-import { and, count, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -27,16 +26,15 @@ import {
   verifyAccount,
   verifySecret,
 } from "./auth";
-import { backfillHistory, captureToday, checkIn, clearHoldingHistory, clearMonthHistory } from "./daily";
-import { actionConn, closeDb, dbForProfile, holdings, snapshots, snapshotEntries } from "./db";
+import { backfillHistory, captureToday, checkIn } from "./daily";
+import { actionConn, closeDb, dbForProfile } from "./db";
 import { seedDemo } from "./db/seed-demo.mjs";
 import { engineGrowwMonthly } from "./engine";
 import { applySync } from "./groww-sync";
 import { DEFAULT_OLLAMA_URL } from "./ollama";
 import { generateReview } from "./review";
 import { clearManualLink, parseGrowwUrl, refreshLookThrough, setManualLink } from "./fund-portfolios";
-import { currentMonth, isValidMonth } from "./format";
-import { INDIAN_TICKER_RE, clearPriceCache, refreshAllPrices } from "./prices";
+import { refreshAllPrices } from "./prices";
 import {
   PROFILE_COOKIE,
   createProfile,
@@ -51,7 +49,7 @@ import {
 import { buildDigest } from "./scheduler";
 import { isValidTime, readSettings, writeMeta, writeSettings } from "./settings";
 import { sendTelegram } from "./telegram";
-import { ASSET_CLASSES, CASH_LIKE_TYPES, HOLDING_TYPES, PRICE_SOURCES, type AssetClass, type HoldingType, type PriceSource, type Settings } from "./types";
+import { ASSET_CLASSES, type Settings } from "./types";
 
 // ---------- Helpers ----------
 
@@ -79,12 +77,6 @@ const okOrNull = (p: Parsed) => (p.kind === "ok" ? p.value : null);
 /** Collapses whitespace; an all-space name becomes "" (UI-01). */
 const cleanName = (s: string) => s.replace(/\s+/g, " ").trim().slice(0, 80);
 
-function isHoldingType(s: string): s is HoldingType {
-  return (HOLDING_TYPES as readonly string[]).includes(s);
-}
-function isAssetClass(s: string): s is AssetClass {
-  return (ASSET_CLASSES as readonly string[]).includes(s);
-}
 
 function revalidateAll() {
   revalidatePath("/", "layout");
@@ -92,208 +84,6 @@ function revalidateAll() {
 
 const profileChanged = (name: string) =>
   `The active profile changed to "${name}" in another tab, so nothing was saved. Switch back to the profile you were editing and try again.`;
-
-export type FormState = { error: string | null };
-
-// ---------- Holdings ----------
-
-export async function saveHolding(_prev: FormState, fd: FormData): Promise<FormState> {
-  const { db, profile } = await actionConn();
-  if (str(fd, "profileId") !== profile.id) return { error: profileChanged(profile.name) }; // SEC-04
-
-  const name = cleanName(str(fd, "name"));
-  if (!name) return { error: "Give the holding a name." };
-  const type = str(fd, "type");
-  if (!isHoldingType(type)) return { error: "Pick a valid type." };
-  const assetClass = str(fd, "assetClass");
-  if (!isAssetClass(assetClass)) return { error: "Pick a valid asset class." };
-  const institution = cleanName(str(fd, "institution")) || null;
-  const notes = str(fd, "notes").slice(0, 300) || null;
-
-  const priceSourceRaw = str(fd, "priceSource");
-  const priceSource: PriceSource | null = (PRICE_SOURCES as readonly string[]).includes(priceSourceRaw) ? (priceSourceRaw as PriceSource) : null;
-  const symbol = priceSource === "gold_spot" ? null : str(fd, "symbol").toUpperCase() || null;
-  // CALC-07: only rupee-denominated listings can be priced correctly.
-  if (priceSource === "yahoo" && symbol && !INDIAN_TICKER_RE.test(symbol)) {
-    return { error: `Only NSE (.NS) and BSE (.BO) tickers are supported, because every value in PeaK is in rupees. "${symbol}" isn't one.` };
-  }
-  if (priceSource === "mfapi" && symbol && !/^\d+$/.test(symbol)) return { error: "Pick the fund from the search results." };
-  const linked = priceSource !== null && (priceSource === "gold_spot" || symbol !== null);
-
-  // SEC-11: SIP amount must be a positive number, with a real day of the month.
-  const sip = parseAmount(fd, "sipAmount");
-  if (sip.kind === "invalid") return { error: "SIP amount must be a positive number." };
-  const sipAmount = okOrNull(sip) || null;
-  let sipDay: number | null = null;
-  if (sipAmount !== null) {
-    const d = okOrNull(parseAmount(fd, "sipDay"));
-    if (d === null || !Number.isInteger(d) || d < 1 || d > 28) return { error: "Pick the day your SIP is debited (1–28)." };
-    sipDay = d;
-  }
-
-  const values = {
-    name,
-    type,
-    assetClass,
-    institution,
-    notes,
-    symbol: linked ? symbol : null,
-    priceSource: linked ? priceSource : null,
-    sipAmount,
-    sipDay,
-  };
-
-  const idRaw = str(fd, "id");
-  let relinked = false;
-  if (idRaw) {
-    const id = Number(idRaw);
-    const before = Number.isInteger(id) ? db.select().from(holdings).where(eq(holdings.id, id)).get() : undefined;
-    if (!before) return { error: "That holding no longer exists." };
-    db.update(holdings).set(values).where(eq(holdings.id, id)).run();
-    // DAILY-10: a new ticker or scheme code means every stored price belongs to the old
-    // instrument. Drop the cache *and* this holding's daily history, or the switch reads as
-    // a one-day market move and leaves a permanent step in the performance index.
-    if (before.symbol !== values.symbol || before.priceSource !== values.priceSource) {
-      await clearPriceCache(id, db);
-      relinked = clearHoldingHistory(db, id) > 0;
-    }
-  } else {
-    db.insert(holdings).values({ ...values, createdAt: new Date().toISOString() }).run();
-  }
-  revalidateAll();
-  redirect(relinked ? "/portfolio?relinked=1" : "/portfolio");
-}
-
-export async function setHoldingActive(profileId: string, id: number, isActive: boolean) {
-  const { db } = await actionConn(profileId);
-  db.update(holdings).set({ isActive }).where(eq(holdings.id, id)).run();
-  // DATA-07: an archived holding stops refreshing, so a cached quote would sit there frozen
-  // and keep reporting the day it was archived as today's move.
-  if (!isActive) await clearPriceCache(id, db);
-  revalidateAll();
-}
-
-export async function deleteHolding(profileId: string, id: number) {
-  const { db } = await actionConn(profileId);
-  db.delete(holdings).where(eq(holdings.id, id)).run();
-  revalidateAll();
-  redirect("/portfolio");
-}
-
-// ---------- Snapshots ----------
-
-export async function createSnapshot(fd: FormData) {
-  await actionConn();
-  const month = str(fd, "month");
-  // UI-03: browsers without a month picker send free text — explain instead of crashing.
-  if (!isValidMonth(month)) redirect("/history?err=month");
-  if (month > currentMonth()) redirect("/history?err=future"); // DATA-05
-  redirect(`/snapshots/${month}`);
-}
-
-export type SnapshotState = { error: string | null; invalid: number[] };
-
-/**
- * Upserts one month's entries. The form posts, for each holding id `h` it shows:
- *   invested_h, value_h, units_h, price_h  (blank value = holding skipped this month)
- */
-export async function saveSnapshot(_prev: SnapshotState, fd: FormData): Promise<SnapshotState> {
-  const { db, profile } = await actionConn();
-  if (str(fd, "profileId") !== profile.id) return { error: profileChanged(profile.name), invalid: [] }; // SEC-04
-  const month = str(fd, "month");
-  if (!isValidMonth(month)) return { error: "That isn't a valid month.", invalid: [] };
-  if (month > currentMonth()) return { error: "You can't record a month that hasn't started yet.", invalid: [] }; // DATA-05
-  const note = str(fd, "note").slice(0, 300) || null;
-
-  // DATA-01: only touch holdings this form actually rendered (archived ones are left alone).
-  const inForm = db
-    .select()
-    .from(holdings)
-    .all()
-    .filter((h) => fd.has(`value_${h.id}`));
-
-  // DATA-10: remember whether the form actually rendered units/price for a row. A holding
-  // that isn't unit-priced (or was unlinked) posts neither, and must keep what's stored.
-  const parsed: { id: number; type: HoldingType; value: Parsed; invested: Parsed; units: Parsed; price: Parsed; hasUnits: boolean; hasPrice: boolean }[] = [];
-  const invalid: { id: number; name: string }[] = [];
-  for (const h of inForm) {
-    const row = {
-      id: h.id,
-      type: h.type as HoldingType,
-      value: parseAmount(fd, `value_${h.id}`),
-      invested: parseAmount(fd, `invested_${h.id}`),
-      units: parseAmount(fd, `units_${h.id}`),
-      price: parseAmount(fd, `price_${h.id}`),
-      hasUnits: fd.has(`units_${h.id}`),
-      hasPrice: fd.has(`price_${h.id}`),
-    };
-    if ([row.value, row.invested, row.units, row.price].some((p) => p.kind === "invalid")) invalid.push({ id: h.id, name: h.name });
-    else parsed.push(row);
-  }
-  // DATA-02: a typo stops the save — nothing is deleted.
-  if (invalid.length > 0) {
-    return {
-      error: `${invalid.length === 1 ? "One entry isn't" : `${invalid.length} entries aren't`} a valid non-negative number (${invalid
-        .map((i) => i.name)
-        .join(", ")}). Nothing was saved — fix the highlighted fields and save again.`,
-      invalid: invalid.map((i) => i.id),
-    };
-  }
-
-  db.transaction((tx) => {
-    let snap = tx.select().from(snapshots).where(eq(snapshots.month, month)).get();
-    if (!snap) {
-      snap = tx.insert(snapshots).values({ month, note, createdAt: new Date().toISOString() }).returning().get();
-    } else {
-      tx.update(snapshots).set({ note }).where(eq(snapshots.id, snap.id)).run();
-    }
-
-    for (const r of parsed) {
-      // DATA-03: a blank value means "skip this month", even when units and price are filled in.
-      if (r.value.kind !== "ok") {
-        tx.delete(snapshotEntries)
-          .where(and(eq(snapshotEntries.snapshotId, snap.id), eq(snapshotEntries.holdingId, r.id)))
-          .run();
-        continue;
-      }
-      const value = r.value.value;
-      const invested = CASH_LIKE_TYPES.has(r.type) ? value : (okOrNull(r.invested) ?? value);
-      // DATA-10: only overwrite units/price when the form rendered them — otherwise saving
-      // any month after unlinking a holding would silently erase its recorded unit count.
-      const existing = tx.select().from(snapshotEntries).where(and(eq(snapshotEntries.snapshotId, snap.id), eq(snapshotEntries.holdingId, r.id))).get();
-      const units = r.hasUnits ? okOrNull(r.units) : (existing?.units ?? null);
-      const price = r.hasPrice ? okOrNull(r.price) : (existing?.price ?? null);
-      tx.insert(snapshotEntries)
-        .values({ snapshotId: snap.id, holdingId: r.id, invested, value, units, price })
-        .onConflictDoUpdate({ target: [snapshotEntries.snapshotId, snapshotEntries.holdingId], set: { invested, value, units, price } })
-        .run();
-    }
-
-    // DATA-04: never keep a month with no entries.
-    const left = tx.select({ n: count() }).from(snapshotEntries).where(eq(snapshotEntries.snapshotId, snap.id)).get()?.n ?? 0;
-    if (left === 0) tx.delete(snapshots).where(eq(snapshots.id, snap.id)).run();
-  });
-
-  // DATA-11: fold the update into today's ledger immediately. Otherwise Today's headline
-  // reads the new snapshot while the chart under it still shows the old capture, and the
-  // period tiles ignore the update entirely until the next refresh.
-  await captureToday(db);
-  revalidateAll();
-  redirect("/");
-}
-
-export async function deleteSnapshot(profileId: string, id: number) {
-  const { db } = await actionConn(profileId);
-  const snap = db.select().from(snapshots).where(eq(snapshots.id, id)).get();
-  if (snap) {
-    db.delete(snapshots).where(eq(snapshots.id, id)).run();
-    // DATA-09: daily_values has no foreign key to snapshots, so take that month's rows with
-    // it — otherwise Today and the 90-day chart keep reporting a month that no longer exists.
-    clearMonthHistory(db, snap.month);
-  }
-  revalidateAll();
-  redirect("/history");
-}
 
 // ---------- Settings ----------
 
@@ -365,9 +155,8 @@ export async function sendTestDigest(fd: FormData) {
 // ---------- Daily ----------
 
 /**
- * Writes the engine's Groww figures into this profile's holdings and monthly history.
- * The plan is recomputed here from a fresh engine call; the form only carries the
- * user's "same fund" links, which applySync validates.
+ * Makes this profile's holdings and monthly history match the engine's Groww data.
+ * The plan is recomputed here from a fresh engine call; nothing from the form is trusted.
  */
 export async function syncGrowwAction(fd: FormData) {
   const { db, profile } = await actionConn(str(fd, "profileId"));
@@ -375,23 +164,13 @@ export async function syncGrowwAction(fd: FormData) {
   const res = await engineGrowwMonthly();
   if (!res.ok) redirect("/portfolio?sync_error=engine");
 
-  const links = new Map<string, number>();
-  for (const [key, raw] of fd.entries()) {
-    if (!key.startsWith("link_") || typeof raw !== "string" || raw === "new") continue;
-    const id = Number(raw);
-    if (Number.isInteger(id) && id > 0) links.set(key.slice(5), id);
-  }
-
   let result;
   try {
-    result = applySync(db, res.data, currentMonth(), links);
+    result = applySync(db, res.data);
   } catch {
     redirect("/portfolio?sync=preview&sync_error=stale");
   }
-  // DAILY-10: a linked holding changed scheme code, so its stored prices belong to nothing.
-  for (const id of result.linked) clearHoldingHistory(db, id);
-  // New and relinked funds have no cached price yet; fetch today's NAVs so every page
-  // values them live, exactly as the Funds page does. A failed fetch keeps snapshot values.
+  // Today's NAVs and closes, so every page values holdings live straight away.
   try {
     await refreshAllPrices(db);
   } catch {

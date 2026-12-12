@@ -2,7 +2,6 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { currentMonth, monthLabel } from "@/lib/format";
 import { HOLDING_TYPE_LABELS, type HoldingType } from "@/lib/types";
 
 export type PaletteHolding = { id: number; name: string; type: string };
@@ -56,11 +55,11 @@ function typeHint(type: string): string {
 }
 
 /**
- * ⌘K command palette: jump to a page or a holding's dossier, record the month,
+ * ⌘K command palette: jump to a page or a holding's dossier, sync from Groww,
  * refresh prices — all without leaving the keyboard. Mounted only on unlocked
  * gated pages; also opened by the masthead's ⌘K pill via the "peak:palette" event.
  */
-export function CommandPalette({ holdings, profileId, latestMonth }: { holdings: PaletteHolding[]; profileId: string; latestMonth: string | null }) {
+export function CommandPalette({ holdings, profileId }: { holdings: PaletteHolding[]; profileId: string }) {
   const router = useRouter();
   const path = usePathname();
   const [open, setOpen] = useState(false);
@@ -132,32 +131,27 @@ export function CommandPalette({ holdings, profileId, latestMonth }: { holdings:
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const month = currentMonth();
     const items: Item[] = [];
     for (const p of PAGES) items.push({ id: `page:${p.href}`, group: "Pages", label: p.label, keywords: p.keywords, hint: "↵", href: p.href });
     if (q) {
       for (const h of holdings) items.push({ id: `holding:${h.id}`, group: "Holdings", label: h.name, keywords: typeHint(h.type), hint: typeHint(h.type), href: `/holdings/${h.id}` });
-      if (q.startsWith("edit")) {
-        for (const h of holdings) items.push({ id: `edit:${h.id}`, group: "Holdings", label: `Edit ${h.name}`, hint: "edit", href: `/holdings/${h.id}/edit` });
-      }
     }
     items.push({
-      id: "action:record",
+      id: "action:sync",
       group: "Actions",
-      label: `${latestMonth === month ? "Update" : "Record"} ${monthLabel(month)}`,
-      keywords: "record snapshot monthly update values",
+      label: "Sync from Groww",
+      keywords: "groww sync import update reports",
       hint: "↵",
-      href: `/snapshots/${month}`,
+      href: "/portfolio?sync=preview#groww-sync",
     });
     items.push({ id: "action:prices", group: "Actions", label: "Update prices now", keywords: "refresh fetch nav live", hint: busy ? "fetching…" : "run", action: "prices" });
-    items.push({ id: "action:new-holding", group: "Actions", label: "New holding", keywords: "add create asset", hint: "↵", href: "/holdings/new" });
 
     if (!q) return items.filter((i) => i.group !== "Holdings");
     const scored = items.map((i) => ({ i, s: rank(q, i.label, i.keywords) })).filter((x) => x.s > 0);
     scored.sort((a, b) => b.s - a.s);
     const top = scored.slice(0, 9).map((x) => x.i);
     return GROUP_ORDER.flatMap((g) => top.filter((i) => i.group === g));
-  }, [query, holdings, latestMonth, busy]);
+  }, [query, holdings, busy]);
 
   // Keep the selected row in view as the selection moves.
   useEffect(() => {
