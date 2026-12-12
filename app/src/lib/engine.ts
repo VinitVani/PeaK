@@ -62,6 +62,7 @@ export type EngineHolding = {
   pct_of_portfolio: number;
   xirr_pct: number | null;
   has_history: boolean;
+  amfi_code: string | null;
 };
 
 export type EngineAllocation = {
@@ -178,4 +179,24 @@ export type GrowwMonthly = { source: "groww"; as_of: string; statement: string[]
 /** Month-end figures per Groww fund. The first call downloads NAV histories, so it can be slow. */
 export function engineGrowwMonthly(timeoutMs = 180_000) {
   return request<GrowwMonthly>("/groww/monthly", {}, timeoutMs);
+}
+
+let xirrCache: { at: number; byCode: Map<string, number> } | null = null;
+
+/**
+ * The engine's transaction-based XIRR per AMFI code, as a fraction (0.124 = 12.4%).
+ * Cached for a minute and given a short timeout: every page asks for it, and a stopped
+ * engine must not slow them down. Empty when the engine isn't reading real statements.
+ */
+export async function engineXirrByCode(): Promise<Map<string, number>> {
+  if (xirrCache && Date.now() - xirrCache.at < 60_000) return xirrCache.byCode;
+  const res = await engineReport(1500);
+  const byCode = new Map<string, number>();
+  if (res.ok && res.data.source !== "demo") {
+    for (const h of res.data.report.holdings) {
+      if (h.amfi_code && h.xirr_pct !== null && h.value > 0) byCode.set(h.amfi_code, h.xirr_pct / 100);
+    }
+  }
+  xirrCache = { at: Date.now(), byCode };
+  return byCode;
 }

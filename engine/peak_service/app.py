@@ -49,6 +49,7 @@ class Loaded:
     fund_holdings: list = field(default_factory=list)
     holdings_errors: list[str] = field(default_factory=list)
     loaded_at: str = ""
+    loaded_on: date = field(default_factory=date.today)
 
     @property
     def context(self) -> toolkit.Context:
@@ -182,7 +183,10 @@ def create_app(
 
     def current() -> Loaded:
         with lock:
-            if "loaded" not in state:
+            # Re-read and re-price once a day, so NAVs never lag the dashboard's
+            # own daily price refresh by more than a day.
+            stale = "loaded" in state and state["loaded"].loaded_on != date.today()
+            if "loaded" not in state or stale:
                 state["loaded"] = load(resolve_source(requested, sources), sources)
             return state["loaded"]
 

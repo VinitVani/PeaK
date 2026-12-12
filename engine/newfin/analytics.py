@@ -363,6 +363,8 @@ def build_report(p: Portfolio, fund_holdings: list | None = None) -> dict:
             if p.total_value else 0.0,
             "xirr_pct": round(r * 100, 2) if r is not None else None,
             "has_history": h.has_transaction_history,
+            # Lets callers join on the scheme rather than on a display name.
+            "amfi_code": h.amfi_code,
         })
 
     report: dict = {

@@ -294,3 +294,26 @@ def test_monthly_figures_for_the_groww_sync(groww_app):
 def test_monthly_figures_need_a_groww_source(client):
     r = client.get("/groww/monthly")
     assert r.status_code == 409
+
+
+def test_report_rows_carry_the_scheme_code(groww_app):
+    client, _, _ = groww_app
+    rows = client.get("/report").json()["report"]["holdings"]
+    assert {r["amfi_code"] for r in rows} == {"101", "201", "301"}
+
+
+def test_the_portfolio_is_reloaded_on_a_new_day(groww_app, monkeypatch):
+    client, _, calls = groww_app
+    client.get("/health")
+    refreshes = sum(1 for c in calls if c[0] == "refresh")
+
+    import peak_service.app as service
+
+    class Tomorrow(service.date):
+        @classmethod
+        def today(cls):
+            return service.date(2099, 1, 1)
+
+    monkeypatch.setattr(service, "date", Tomorrow)
+    client.get("/health")
+    assert sum(1 for c in calls if c[0] == "refresh") == refreshes + 1

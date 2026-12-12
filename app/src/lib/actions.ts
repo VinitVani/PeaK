@@ -36,7 +36,7 @@ import { DEFAULT_OLLAMA_URL } from "./ollama";
 import { generateReview } from "./review";
 import { clearManualLink, parseGrowwUrl, refreshLookThrough, setManualLink } from "./fund-portfolios";
 import { currentMonth, isValidMonth } from "./format";
-import { INDIAN_TICKER_RE, clearPriceCache } from "./prices";
+import { INDIAN_TICKER_RE, clearPriceCache, refreshAllPrices } from "./prices";
 import {
   PROFILE_COOKIE,
   createProfile,
@@ -390,6 +390,13 @@ export async function syncGrowwAction(fd: FormData) {
   }
   // DAILY-10: a linked holding changed scheme code, so its stored prices belong to nothing.
   for (const id of result.linked) clearHoldingHistory(db, id);
+  // New and relinked funds have no cached price yet; fetch today's NAVs so every page
+  // values them live, exactly as the Funds page does. A failed fetch keeps snapshot values.
+  try {
+    await refreshAllPrices(db);
+  } catch {
+    // Prices refresh again on the next scheduled run or the Refresh prices button.
+  }
   await captureToday(db);
   revalidateAll();
   redirect(`/funds?synced=${result.monthsWritten}`);

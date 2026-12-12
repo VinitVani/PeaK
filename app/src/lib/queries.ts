@@ -1,5 +1,7 @@
 import { asc, desc, eq } from "drizzle-orm";
 import { activeDb, holdings, snapshots, snapshotEntries, type Db } from "./db";
+import { engineXirrByCode } from "./engine";
+import { getActiveProfile } from "./profiles";
 import { readSettings } from "./settings";
 import { buildPortfolio, type EntryRow, type HoldingMeta, type Portfolio } from "./finance";
 import { type AssetClass, type HoldingType, type Settings } from "./types";
@@ -50,7 +52,35 @@ export async function getSettings(): Promise<Settings> {
 }
 
 export async function getPortfolio(): Promise<Portfolio> {
-  return portfolioFor(await activeDb());
+  const db = await activeDb();
+  const p = portfolioFor(db);
+  if ((await getActiveProfile()).isDemo) return p;
+  return withEngineXirr(db, p);
+}
+
+/**
+ * Funds synced from Groww use the engine's XIRR, computed from every transaction date,
+ * so this figure matches the Funds page. Month-end snapshots can only approximate it.
+ * Everything else, and every fund when the engine is unavailable, keeps the snapshot XIRR.
+ */
+async function withEngineXirr(db: Db, p: Portfolio): Promise<Portfolio> {
+  const byCode = await engineXirrByCode();
+  if (byCode.size === 0) return p;
+  const codeById = new Map(
+    db
+      .select()
+      .from(holdings)
+      .all()
+      .filter((h) => h.type === "mf" && h.priceSource === "mfapi" && h.symbol)
+      .map((h) => [h.id, h.symbol!]),
+  );
+  return {
+    ...p,
+    holdings: p.holdings.map((h) => {
+      const code = codeById.get(h.id);
+      return code && byCode.has(code) ? { ...h, xirr: byCode.get(code)! } : h;
+    }),
+  };
 }
 
 /** The portfolio for a specific database handle — for code that runs outside a request. */
