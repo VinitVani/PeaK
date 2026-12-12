@@ -5,7 +5,7 @@ import { Button, Field, FormSection, PageHeader } from "@/components/ui";
 import { rebuildHistory, saveSettings, sendTestDigest } from "@/lib/actions";
 import { dailyRowCount } from "@/lib/daily";
 import { pageConn } from "@/lib/db";
-import { engineHealth } from "@/lib/engine";
+import { SOURCE_LABELS, engineHealth } from "@/lib/engine";
 import { DEFAULT_OLLAMA_URL, SUGGESTED_MODEL, ollamaStatus } from "@/lib/ollama";
 import { readMeta, readSettings } from "@/lib/settings";
 import { ASSET_CLASSES, ASSET_CLASS_LABELS } from "@/lib/types";
@@ -152,12 +152,12 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
         </Reveal>
 
         <Reveal delay={40}>
-        <FormSection title="Analytics engine" description="The local Python engine that computes XIRR, tax and look-through from CAS statements. It runs on this Mac and only answers requests from it.">
+        <FormSection title="Analytics engine" description="The local Python engine that computes XIRR, tax and look-through from your Groww order history. It runs on this Mac and only answers requests from it.">
           {engine.ok ? (
             <p role="status" className="flex items-start gap-2 text-[13px] text-good">
               <IconCheck />
               <span>
-                Running · {engine.data.source === "demo" ? "demo portfolio" : "your CAS statements"} · {engine.data.holdings} holding
+                Running · {SOURCE_LABELS[engine.data.source] ?? engine.data.source} · {engine.data.holdings} holding
                 {engine.data.holdings === 1 ? "" : "s"} · engine v{engine.data.version}
               </span>
             </p>
@@ -168,7 +168,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
             </p>
           )}
           {engine.ok && engine.data.source === "demo" && (
-            <p className="text-[12px] text-muted">The engine is using a synthetic portfolio. Importing your own CAS statements is coming next.</p>
+            <p className="text-[12px] text-muted">The engine is using a synthetic portfolio. Put your Groww mutual fund order history (.xlsx) in engine/data/groww/ to use your own.</p>
           )}
         </FormSection>
         </Reveal>

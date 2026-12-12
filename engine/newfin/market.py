@@ -65,6 +65,13 @@ def latest_nav(amfi_code: str) -> tuple[date, float, str | None]:
     return _parse_mfapi_date(entry["date"]), float(entry["nav"]), category
 
 
+def mfapi_search(query: str) -> list[dict]:
+    """Scheme search on mfapi.in: rows of {schemeCode, schemeName}."""
+    resp = requests.get(f"{MFAPI_BASE}/search", params={"q": query}, timeout=TIMEOUT)
+    resp.raise_for_status()
+    return resp.json() or []
+
+
 def nav_history(amfi_code: str) -> dict[date, float]:
     """Full daily NAV series for a scheme, oldest to newest.
 

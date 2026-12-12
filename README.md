@@ -31,9 +31,9 @@ Work in progress. The engine now runs as a local service and the dashboard talks
 | Part | State |
 |---|---|
 | Dashboard (`app/`) | Working: manual monthly entry, daily ledger, Nifty comparison, alerts, Telegram digest, plan and tax views |
-| Engine (`engine/`) | Working: CAS parsing, analytics, agent tools, multi-agent advisor, as a CLI and as a local service. 345 offline tests |
+| Engine (`engine/`) | Working: Groww and CAS import, analytics, agent tools, multi-agent advisor, as a CLI and as a local service. 372 offline tests |
 | Dashboard ↔ engine link | Working: a server-side client for the engine's report and tools; Settings shows the engine's status. Pages that use the data come next |
-| CAS statement import in the app | Planned |
+| Groww mutual fund import | Built in the engine and tested on synthetic files: reads Groww's order history export, matches each fund to its AMFI code by NAV history, refreshes prices. Showing it in the dashboard comes next |
 | "Ask" panel: AI agent with a live trace and cited figures | Planned |
 
 ## Run it
@@ -65,9 +65,10 @@ npm run engine      # terminal 1: engine on http://127.0.0.1:8765
 npm run dev         # terminal 2: dashboard on http://localhost:3000
 ```
 
-The engine uses a synthetic portfolio until CAS statements and `CAS_PASSWORD`
-are present in `engine/`. Settings → Analytics engine shows which one it is
-reading. Endpoints: `GET /health`, `GET /report`, `GET /tools`,
+**Your data:** download the Mutual Funds order history from Groww (Reports, as
+Excel) and put the .xlsx in `engine/data/groww/`. The engine picks it up
+automatically; without it, it uses a synthetic demo portfolio. Settings →
+Analytics engine shows which one it is reading. Endpoints: `GET /health`, `GET /report`, `GET /tools`,
 `POST /tools/{name}`, `POST /reload`.
 
 For AI features, copy `engine/.env.example` to `engine/.env` and add a key for

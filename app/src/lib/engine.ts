@@ -13,7 +13,13 @@ const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
 
 export type EngineResult<T> = { ok: true; data: T } | { ok: false; reason: string };
 
-export type EngineSource = "demo" | "cas";
+export type EngineSource = "demo" | "groww" | "cas";
+
+export const SOURCE_LABELS: Record<EngineSource, string> = {
+  demo: "demo portfolio",
+  groww: "your Groww order history",
+  cas: "your CAS statements",
+};
 
 export type EngineHealth = {
   status: "ok";

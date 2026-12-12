@@ -22,12 +22,13 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from newfin import __version__, analytics, config, lookthrough, sample, toolkit
+from newfin import __version__, analytics, config, groww, lookthrough, market, sample, toolkit
 from newfin.models import Portfolio
 
 DEFAULT_PORT = 8765
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1", "[::1]"}
-SOURCES = ("demo", "cas")
+SOURCES = ("demo", "groww", "cas")
+GROWW_CODES_FILE = "scheme_codes.json"
 
 
 class EngineError(Exception):
@@ -59,20 +60,62 @@ def _has_cas_files(cas_dir: Path) -> bool:
     return cas_dir.is_dir() and any(cas_dir.glob("*.pdf"))
 
 
-def resolve_source(requested: str | None, cas_dir: Path) -> str:
-    """`demo`, `cas`, or auto: real statements when they and a password exist."""
+@dataclass
+class Sources:
+    """Where each data source lives, and the network calls it may make."""
+    cas_dir: Path
+    holdings_dir: Path
+    groww_dir: Path
+    search: groww.SearchFn = market.mfapi_search
+    history: groww.HistoryFn = market.nav_history
+    refresh: Any = market.refresh
+
+
+def resolve_source(requested: str | None, sources: Sources) -> str:
+    """An explicit source, or auto: Groww export, then CAS statements, then demo."""
     if requested:
         if requested not in SOURCES:
             raise EngineError(f"Unknown source {requested!r}; use one of: {', '.join(SOURCES)}")
         return requested
-    if _has_cas_files(cas_dir) and config.cas_password():
+    if groww.latest_statement(sources.groww_dir):
+        return "groww"
+    if _has_cas_files(sources.cas_dir) and config.cas_password():
         return "cas"
     return "demo"
 
 
-def load(source: str, cas_dir: Path, holdings_dir: Path) -> Loaded:
+def _load_groww(sources: Sources) -> Portfolio:
+    path = groww.latest_statement(sources.groww_dir)
+    if path is None:
+        raise EngineError(f"No Groww order history (.xlsx) found in {sources.groww_dir}.")
+    try:
+        portfolio = groww.parse_order_history(path)
+    except groww.GrowwFormatError as exc:
+        raise EngineError(f"Could not read the Groww statement: {exc}") from exc
+
+    codes_file = sources.groww_dir / GROWW_CODES_FILE
+    known = groww.load_codes(codes_file)
+    mapping = groww.resolve_amfi_codes(portfolio, sources.search, sources.history, known=known)
+    if mapping != known:
+        groww.save_codes(codes_file, mapping)
+
+    try:
+        stats = sources.refresh(portfolio)
+    except Exception as exc:  # noqa: BLE001 - stale prices are reported, not fatal
+        portfolio.warnings.append(f"Prices could not be refreshed ({type(exc).__name__}).")
+    else:
+        if stats.get("updated") or stats.get("cached"):
+            portfolio.warnings = [w for w in portfolio.warnings
+                                  if not w.startswith("Values use the NAV of each fund's last")]
+    return portfolio
+
+
+def load(source: str, sources: Sources) -> Loaded:
+    cas_dir, holdings_dir = sources.cas_dir, sources.holdings_dir
     if source == "demo":
         portfolio = sample.build()
+    elif source == "groww":
+        portfolio = _load_groww(sources)
     else:
         password = config.cas_password()
         if not password:
@@ -116,10 +159,20 @@ def create_app(
     source: str | None = None,
     cas_dir: Path | None = None,
     holdings_dir: Path | None = None,
+    groww_dir: Path | None = None,
+    **network: Any,
 ) -> FastAPI:
-    """Build the service. Arguments override config, which keeps tests hermetic."""
-    cas_dir = cas_dir or config.CAS_DIR
-    holdings_dir = holdings_dir or config.HOLDINGS_DIR
+    """Build the service. Arguments override config, which keeps tests hermetic.
+
+    `network` may replace `search`, `history` and `refresh`, so tests never call
+    mfapi.in.
+    """
+    sources = Sources(
+        cas_dir=cas_dir or config.CAS_DIR,
+        holdings_dir=holdings_dir or config.HOLDINGS_DIR,
+        groww_dir=groww_dir or (config.DATA_DIR / "groww"),
+        **network,
+    )
     requested = source or os.environ.get("PEAK_ENGINE_SOURCE") or None
 
     app = FastAPI(title="peAk engine", version=__version__,
@@ -130,8 +183,7 @@ def create_app(
     def current() -> Loaded:
         with lock:
             if "loaded" not in state:
-                state["loaded"] = load(resolve_source(requested, cas_dir),
-                                       cas_dir, holdings_dir)
+                state["loaded"] = load(resolve_source(requested, sources), sources)
             return state["loaded"]
 
     @app.middleware("http")
@@ -190,7 +242,7 @@ def create_app(
     @app.post("/reload")
     def reload(body: Reload | None = None) -> JSON:
         chosen = (body.source if body else None) or requested
-        fresh = load(resolve_source(chosen, cas_dir), cas_dir, holdings_dir)
+        fresh = load(resolve_source(chosen, sources), sources)
         with lock:
             state["loaded"] = fresh
         return JSON({"status": "ok", "source": fresh.source,

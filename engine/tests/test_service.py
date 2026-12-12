@@ -24,15 +24,17 @@ PAN = re.compile(r"\b[A-Z]{5}[0-9]{4}[A-Z]\b")
 def dirs(tmp_path):
     cas = tmp_path / "cas"
     holdings = tmp_path / "holdings"
+    groww_dir = tmp_path / "groww"          # empty: never the real data/groww
     cas.mkdir()
+    groww_dir.mkdir()
     synth_holdings.write_all(holdings)
-    return cas, holdings
+    return cas, holdings, groww_dir
 
 
 @pytest.fixture
 def client(dirs):
-    cas, holdings = dirs
-    app = create_app(source="demo", cas_dir=cas, holdings_dir=holdings)
+    cas, holdings, groww_dir = dirs
+    app = create_app(source="demo", cas_dir=cas, holdings_dir=holdings, groww_dir=groww_dir)
     return TestClient(app, base_url="http://127.0.0.1:8765")
 
 
@@ -118,8 +120,8 @@ def test_arguments_must_be_an_object(client):
 @pytest.mark.parametrize("host", ["evil.example", "192.168.1.5:8765", "peak.local"])
 def test_requests_not_addressed_to_localhost_are_refused(dirs, host):
     """Blocks DNS rebinding: a web page cannot reach the engine by renaming it."""
-    cas, holdings = dirs
-    app = create_app(source="demo", cas_dir=cas, holdings_dir=holdings)
+    cas, holdings, groww_dir = dirs
+    app = create_app(source="demo", cas_dir=cas, holdings_dir=holdings, groww_dir=groww_dir)
     client = TestClient(app, base_url=f"http://{host}")
     r = client.get("/report")
     assert r.status_code == 403
@@ -127,8 +129,8 @@ def test_requests_not_addressed_to_localhost_are_refused(dirs, host):
 
 @pytest.mark.parametrize("host", ["localhost:8765", "127.0.0.1", "[::1]:8765"])
 def test_loopback_names_are_accepted(dirs, host):
-    cas, holdings = dirs
-    app = create_app(source="demo", cas_dir=cas, holdings_dir=holdings)
+    cas, holdings, groww_dir = dirs
+    app = create_app(source="demo", cas_dir=cas, holdings_dir=holdings, groww_dir=groww_dir)
     r = TestClient(app, base_url=f"http://{host}").get("/health")
     assert r.status_code == 200
 
@@ -144,8 +146,8 @@ def test_no_pan_in_any_response(client):
 
 def test_cas_source_without_a_password_is_a_clear_503(dirs, monkeypatch):
     monkeypatch.delenv("CAS_PASSWORD", raising=False)
-    cas, holdings = dirs
-    app = create_app(source="cas", cas_dir=cas, holdings_dir=holdings)
+    cas, holdings, groww_dir = dirs
+    app = create_app(source="cas", cas_dir=cas, holdings_dir=holdings, groww_dir=groww_dir)
     r = TestClient(app, base_url="http://127.0.0.1").get("/health")
     assert r.status_code == 503
     assert "CAS_PASSWORD" in r.json()["error"]
@@ -153,8 +155,8 @@ def test_cas_source_without_a_password_is_a_clear_503(dirs, monkeypatch):
 
 def test_auto_source_falls_back_to_demo_without_statements(dirs, monkeypatch):
     monkeypatch.delenv("PEAK_ENGINE_SOURCE", raising=False)
-    cas, holdings = dirs
-    app = create_app(cas_dir=cas, holdings_dir=holdings)
+    cas, holdings, groww_dir = dirs
+    app = create_app(cas_dir=cas, holdings_dir=holdings, groww_dir=groww_dir)
     r = TestClient(app, base_url="http://127.0.0.1").get("/health")
     assert r.json()["source"] == "demo"
 
@@ -171,3 +173,103 @@ def test_reload_rebuilds_the_portfolio(client):
     assert r.status_code == 200
     assert r.json()["source"] == "demo"
     assert client.get("/health").json()["loaded_at"] >= before
+
+
+# --- Groww source --------------------------------------------------------------
+
+from datetime import date  # noqa: E402
+
+from test_groww import FILENAME, write_groww_xlsx  # noqa: E402
+
+FAKE_HISTORIES = {
+    "101": {date(2024, 4, 5): 100.0, date(2024, 5, 6): 110.0, date(2024, 6, 5): 120.0},
+    "201": {date(2024, 4, 10): 2500.0, date(2024, 10, 10): 2600.0},
+    "301": {date(2024, 7, 15): 20.0},
+}
+FAKE_SEARCH = {
+    "Alpha": [{"schemeCode": 101, "schemeName": "Alpha Flexi Cap Fund - Direct Plan - Growth"}],
+    "Beta": [{"schemeCode": 201, "schemeName": "Beta Liquid Fund - Direct Plan - Growth"}],
+    "Gamma": [{"schemeCode": 301, "schemeName": "Gamma Gold ETF FoF - Direct Plan - Growth"}],
+}
+
+
+def fake_network(calls):
+    def search(query):
+        calls.append(("search", query))
+        return next((rows for key, rows in FAKE_SEARCH.items() if key in query), [])
+
+    def history(code):
+        calls.append(("history", code))
+        return FAKE_HISTORIES[code]
+
+    def refresh(portfolio):
+        calls.append(("refresh", None))
+        for h in portfolio.holdings:
+            if h.amfi_code and h.units > 0:
+                h.nav = 150.0
+                h.value = round(h.units * 150.0, 2)
+        return {"updated": 2, "cached": 0, "failed": 0, "skipped": 1}
+
+    return {"search": search, "history": history, "refresh": refresh}
+
+
+@pytest.fixture
+def groww_app(dirs):
+    cas, holdings, groww_dir = dirs
+    write_groww_xlsx(groww_dir / FILENAME)
+    calls = []
+    app = create_app(cas_dir=cas, holdings_dir=holdings, groww_dir=groww_dir,
+                     **fake_network(calls))
+    return TestClient(app, base_url="http://127.0.0.1"), groww_dir, calls
+
+
+def test_a_groww_statement_is_picked_up_automatically(groww_app):
+    client, _, _ = groww_app
+    body = client.get("/health").json()
+    assert body["source"] == "groww"
+    assert body["holdings"] == 3
+
+
+def test_groww_report_uses_refreshed_prices_and_matched_codes(groww_app):
+    client, _, _ = groww_app
+    report = client.get("/report").json()["report"]
+    alpha = next(h for h in report["holdings"] if h["name"].startswith("Alpha"))
+    assert alpha["value"] == pytest.approx(round(27.42 * 150.0, 2))
+    assert not any(w.startswith("Values use the NAV") for w in report["warnings"])
+    assert any("starts on 01 Apr 2024" in w for w in report["warnings"])
+
+
+def test_matched_codes_are_cached_and_reused(groww_app, dirs):
+    client, groww_dir, calls = groww_app
+    client.get("/health")
+    cached = json.loads((groww_dir / "scheme_codes.json").read_text(encoding="utf-8"))
+    assert cached["Alpha Flexi Cap Fund Direct Growth"]["amfi_code"] == "101"
+
+    calls.clear()
+    client.post("/reload", json={})
+    assert not [c for c in calls if c[0] in ("search", "history")]
+
+
+def test_a_broken_groww_file_is_a_clear_503(dirs):
+    cas, holdings, groww_dir = dirs
+    write_groww_xlsx(groww_dir / FILENAME, header=("A", "B", "C", "D", "E", "F"))
+    app = create_app(cas_dir=cas, holdings_dir=holdings, groww_dir=groww_dir,
+                     **fake_network([]))
+    r = TestClient(app, base_url="http://127.0.0.1").get("/health")
+    assert r.status_code == 503
+    assert "Groww statement" in r.json()["error"]
+
+
+def test_failed_price_refresh_keeps_last_transaction_values(dirs):
+    cas, holdings, groww_dir = dirs
+    write_groww_xlsx(groww_dir / FILENAME)
+    network = fake_network([])
+
+    def offline(_portfolio):
+        raise ConnectionError("no network")
+
+    network["refresh"] = offline
+    app = create_app(cas_dir=cas, holdings_dir=holdings, groww_dir=groww_dir, **network)
+    report = TestClient(app, base_url="http://127.0.0.1").get("/report").json()["report"]
+    assert any("could not be refreshed" in w for w in report["warnings"])
+    assert any(w.startswith("Values use the NAV") for w in report["warnings"])
