@@ -3,8 +3,8 @@
   Mutual fund NAVs -> MFAPI.in (free, no key, AMFI-sourced)
   Equity prices    -> yfinance, NSE via `.NS` with a `.BO` fallback
 
-CAS statements are month-end snapshots, so their valuations go stale fast.
-`refresh` re-prices everything to the latest close. Results are cached in
+A report only knows the price on the day of each order, so `refresh` re-prices
+everything to the latest close. Results are cached in
 SQLite per (instrument, date) so repeated runs on the same day cost nothing.
 """
 
@@ -256,7 +256,7 @@ def _reclassify(h: Holding, category: str | None) -> None:
 def refresh(p: Portfolio, use_cache: bool = True) -> dict[str, int]:
     """Re-price every holding to the latest available close, in place.
 
-    Units are treated as ground truth from the CAS; only price and value are
+    Units are treated as ground truth from the reports; only price and value are
     updated. Failures are collected rather than raised — one delisted ticker
     should not block the whole report.
     """
@@ -292,7 +292,7 @@ def refresh(p: Portfolio, use_cache: bool = True) -> dict[str, int]:
                     store.cache_price(key, kind, today, price)
                     stats["updated"] += 1
             else:
-                # Bonds and NPS have no free live feed; keep the CAS valuation.
+                # Bonds and NPS have no free live feed; keep the valuation they came with.
                 stats["skipped"] += 1
                 continue
 

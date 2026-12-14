@@ -426,7 +426,7 @@ def build_report(p: Portfolio, fund_holdings: list | None = None) -> dict:
             "covers_value_inr": inr(tax_covered),
             "excludes_value": round(tax_excluded, 2),
             "excludes_value_inr": inr(tax_excluded),
-            # The rules the estimate assumed. docs/09 §5.3 requires a "verify
+            # The rules the estimate assumed. Every tax figure needs a "verify
             # against current law" note; the note is not actionable unless the
             # reader can see which law, and these change every Finance Act.
             "basis": {

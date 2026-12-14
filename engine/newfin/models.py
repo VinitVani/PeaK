@@ -1,8 +1,7 @@
-"""Normalized domain model.
+"""The domain model: holdings, transactions and the portfolio they make up.
 
-CAS PDFs come in four dialects (CAMS, KFintech, NSDL, CDSL) with different
-shapes. Everything downstream of `ingest` works on the types here instead, so
-analytics never has to care which registrar a holding came from.
+Every importer (Groww funds, Groww stocks, the demo) produces these types, so
+the calculations never need to know where a holding came from.
 """
 
 from __future__ import annotations
@@ -119,10 +118,10 @@ class Holding:
     amfi_code: str | None = None
     symbol: str | None = None  # NSE/BSE ticker, for equities
     folio: str | None = None
-    source: str = ""  # which CAS file / registrar this came from
+    source: str = ""  # which report this came from
 
     units: float = 0.0
-    # Valuation as stated in the CAS. `market` refreshes these to live figures.
+    # Valuation as first read from the report. `market` refreshes these to live figures.
     nav: float | None = None
     value: float = 0.0
     invested: float | None = None  # cost basis, when the registrar reports it

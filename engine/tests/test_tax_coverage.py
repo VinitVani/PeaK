@@ -97,7 +97,7 @@ def test_coverage_adds_up_to_the_portfolio(mixed_book):
 def test_the_assumed_rules_travel_with_the_figures(mixed_book):
     """"Verify against current law" needs to say which law was assumed.
 
-    docs/09 §5.3 requires the note; the note is not actionable if the reader
+    Every tax figure carries a "verify against current law" note; it is not actionable if the reader
     cannot see the rate and exemption the estimate used. These change with
     every Finance Act.
     """
@@ -136,7 +136,7 @@ def test_a_demat_holding_never_reports_zero_tax(mixed_book):
 
 
 def test_lots_approaching_long_term_carry_what_waiting_is_worth(mixed_book):
-    """docs/07 §6 shows "waiting saves ₹1,600" — the number, not the date.
+    """The useful line is "waiting saves ₹1,600" — the number, not the date.
 
     A days-to-long-term countdown with no rupee figure is a fact the reader
     cannot act on.

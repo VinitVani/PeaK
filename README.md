@@ -5,8 +5,8 @@ mutual funds and stocks on one screen, with no manual data entry: every
 holding, cost and month of history is calculated from Groww's own reports and
 market prices.
 
-Everything runs on your own machine. Portfolio data never leaves it, except
-what you choose to send to an AI provider.
+Everything runs on your own machine. Portfolio data never leaves it. The only
+outbound calls are price and fund lookups by code or name.
 
 ## How it is built
 
@@ -14,27 +14,30 @@ what you choose to send to an AI provider.
 peAk/
 ├── app/      Next.js dashboard in five pages: Today, Portfolio, Plan,
 │             History and Review
-└── engine/   Python analytics engine: CAS statement parsing, XIRR, allocation,
-              FIFO tax lots, fund look-through, and 18 tools an AI agent can call,
-              served to the dashboard by a local HTTP service (127.0.0.1 only)
+└── engine/   Python analytics engine: Groww import, XIRR, allocation, FIFO tax
+              lots, fund look-through and 18 analysis tools, served to the
+              dashboard by a local HTTP service (127.0.0.1 only)
 ```
 
-The rule that holds the two together: **the engine computes every number; a
-language model only explains them.** Every figure an AI answer cites must come
-from an engine tool result. See [`engine/DESIGN_RULES.md`](engine/DESIGN_RULES.md)
+The rule the project is built towards: **the engine computes every number; the
+dashboard and any language model only show and explain them.** Today the engine
+supplies the holdings, the monthly history and every return figure. The
+dashboard still works out allocation, the daily ledger, its tax estimate and
+look-through itself; moving those to the engine is the next step. See [`engine/DESIGN_RULES.md`](engine/DESIGN_RULES.md)
 and the hand-checked calculations in [`engine/VERIFIED.md`](engine/VERIFIED.md).
 
 ## Status
 
-Work in progress. The engine now runs as a local service and the dashboard talks to it; the features built on that link are next.
+Work in progress.
 
 | Part | State |
 |---|---|
-| Dashboard (`app/`) | Working, in five pages. **Today:** net worth, what moved, what needs attention. **Portfolio:** every holding, allocation, look-through, Groww sync. **Plan:** rebalancing, goal, tax. **History:** charts and monthly updates. **Review:** local AI monthly review |
-| Engine (`engine/`) | Working: Groww and CAS import, analytics, agent tools, multi-agent advisor, as a CLI and as a local service. 372 offline tests |
-| Dashboard ↔ engine link | Working: Groww-synced funds use the engine's transaction-based XIRR on every page; Settings shows the engine's status |
-| Groww import | Working: mutual funds from the order history (each fund matched to its AMFI code by NAV history) and stocks from the order history plus holdings statement (splits, bonuses and demergers handled, every quantity reconciled). Syncs into the dashboard from Portfolio, with a preview first |
-| "Ask" panel: AI agent with a live trace and cited figures | Planned |
+| Dashboard (`app/`) | Working, in five pages: Today, Portfolio, Plan, History and Review |
+| Engine (`engine/`) | Working: Groww funds and stocks, returns, tax, look-through and analysis tools, as a local service. 265 offline tests |
+| Groww sync | Working: funds matched to AMFI codes by NAV history; stock splits, bonuses and demergers handled and every quantity reconciled; synced from Portfolio with a preview first |
+| Returns | Every holding and the total use the engine's transaction-dated XIRR |
+| Tax, allocation and look-through from the engine | Planned: the dashboard still uses its own versions |
+| "Ask" panel over the engine's analysis tools | Planned |
 
 ## Run it
 
@@ -45,6 +48,7 @@ cd app
 npm install
 npm run seed:demo   # optional: demo data
 npm run dev         # http://localhost:3000
+npm test            # the dashboard's tests
 ```
 
 **Engine**
@@ -53,7 +57,6 @@ npm run dev         # http://localhost:3000
 cd engine
 python3 -m venv .venv
 ./.venv/bin/pip install -r requirements.txt -e .
-./.venv/bin/newfin demo           # synthetic portfolio, no setup needed
 ./.venv/bin/python -m pytest -q   # offline test suite
 ```
 
@@ -70,11 +73,14 @@ order history, the Stocks order history and the Stocks holdings statement, and
 put them in `engine/data/groww/`. The engine picks them up automatically;
 without them, it uses a synthetic demo portfolio. After buying or selling,
 download fresh reports and press Sync from Groww on Portfolio. Settings →
-Analytics engine shows which one it is reading. Endpoints: `GET /health`, `GET /report`, `GET /tools`,
-`POST /tools/{name}`, `POST /reload`.
+Analytics engine shows which one it is reading. Endpoints are listed in
+[`engine/README.md`](engine/README.md).
 
-For AI features, copy `engine/.env.example` to `engine/.env` and add a key for
-Anthropic (Claude) or Gemini.
+The engine needs no keys or passwords. The monthly review uses a local model
+through Ollama, set up in the dashboard's Settings.
+
+The earlier command-line tool, its AI agent stack and CAS statement import are
+kept on the `archive/before-streamline` branch.
 
 ## Privacy
 
