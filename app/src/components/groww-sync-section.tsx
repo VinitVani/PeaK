@@ -7,6 +7,17 @@ import { monthLabel } from "@/lib/format";
 import { planSync } from "@/lib/groww-sync";
 import { HOLDING_TYPE_LABELS, type HoldingType } from "@/lib/types";
 
+/** Shown in place of the sync when it can't run, so the Sync from Groww button never leads nowhere. */
+export function GrowwSyncUnavailable({ reason }: { reason: string }) {
+  return (
+    <Section label="Groww" title="Sync from Groww" action={<LinkButton href="/portfolio#groww-sync" variant="secondary">Check again</LinkButton>}>
+      <p className="flex items-start gap-2 text-[13px] text-ink-2 max-w-2xl">
+        <IconAlert /> <span>{reason}</span>
+      </p>
+    </Section>
+  );
+}
+
 /** Preview-then-apply sync of the engine's Groww data into this profile. */
 export async function GrowwSyncSection({ db, profileId, preview }: { db: Db; profileId: string; preview: boolean }) {
   if (!preview) {

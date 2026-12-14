@@ -154,6 +154,13 @@ export async function sendTestDigest(fd: FormData) {
 
 // ---------- Daily ----------
 
+/** The page to show when a sync fails, carrying the reason so the user sees what went wrong. */
+const syncFailed = (kind: "engine" | "failed", reason: string) =>
+  `/portfolio?sync=preview&sync_error=${kind}&sync_reason=${encodeURIComponent(reason.slice(0, 300))}`;
+
+/** First line of an error only: database errors list the row values (amounts) on the lines after. */
+const errorLine = (e: unknown) => (e instanceof Error ? e.message : String(e)).split("\n")[0];
+
 /**
  * Makes this profile's holdings and monthly history match the engine's Groww data.
  * The plan is recomputed here from a fresh engine call; nothing from the form is trusted.
@@ -162,13 +169,17 @@ export async function syncGrowwAction(fd: FormData) {
   const { db, profile } = await actionConn(str(fd, "profileId"));
   if (profile.isDemo) redirect("/portfolio?sync_error=demo");
   const res = await engineGrowwMonthly();
-  if (!res.ok) redirect("/portfolio?sync_error=engine");
+  if (!res.ok) {
+    console.error("[groww sync] engine:", res.reason);
+    redirect(syncFailed("engine", res.reason));
+  }
 
   let result;
   try {
     result = applySync(db, res.data);
-  } catch {
-    redirect("/portfolio?sync=preview&sync_error=stale");
+  } catch (e) {
+    console.error("[groww sync] apply failed:", e);
+    redirect(syncFailed("failed", errorLine(e)));
   }
   // Today's NAVs and closes, so every page values holdings live straight away.
   try {

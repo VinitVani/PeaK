@@ -4,7 +4,7 @@ import { AllocationBars } from "@/components/charts/allocation-bars";
 import { EquityMix, type MixSegment } from "@/components/charts/equity-mix";
 import { HoldingBars, type BarRow } from "@/components/charts/holding-bars";
 import { HoldingsTreemap, type TreemapItem } from "@/components/charts/holdings-treemap";
-import { GrowwSyncSection } from "@/components/groww-sync-section";
+import { GrowwSyncSection, GrowwSyncUnavailable } from "@/components/groww-sync-section";
 import { IconAlert, IconArrowRight, IconBriefcase, IconCheck } from "@/components/icons";
 import { CountUp, Reveal } from "@/components/motion";
 import { RefreshPrices } from "@/components/refresh-prices";
@@ -15,7 +15,7 @@ import { applyLivePrices, dayMoveLabel, type HoldingSummary, type Portfolio } fr
 import { currentMonth, dateShort, inr, inrDelta, inrPrecise, monthLabel, pct, pctDelta, timeLabel } from "@/lib/format";
 import { buildInsights, PASSIVE_RE, type Insight } from "@/lib/insights";
 import { lastFetchedAt, readPriceCache } from "@/lib/prices";
-import { engineHealth } from "@/lib/engine";
+import { SOURCE_LABELS, engineHealth } from "@/lib/engine";
 import { getPortfolio, getSettings, listHoldings } from "@/lib/queries";
 import { ASSET_CLASSES, ASSET_CLASS_LABELS, HOLDING_TYPE_LABELS, type AssetClass } from "@/lib/types";
 
@@ -23,9 +23,20 @@ export const metadata: Metadata = { title: "Portfolio" };
 
 const SYNC_ERRORS: Record<string, string> = {
   demo: "Groww funds can't be synced into a demo profile. Switch to your own profile first.",
-  engine: "The analytics engine didn't answer, so nothing was synced. Check that it's running and try again.",
-  stale: "Your holdings changed since the preview was prepared, so nothing was synced. Review the updated preview below.",
+  engine: "The analytics engine didn't answer, so nothing was synced.",
+  failed: "The sync couldn't be written, so nothing changed.",
 };
+
+/** Why the sync can't run right now, or null when it can. */
+function syncUnavailableReason(isDemo: boolean, engine: Awaited<ReturnType<typeof engineHealth>> | null): string | null {
+  if (isDemo) return "This is a demo profile, so there's nothing to sync. Switch to your own profile to sync your Groww reports.";
+  if (!engine) return null;
+  if (!engine.ok) return `The sync needs the analytics engine. ${engine.reason}`;
+  if (engine.data.source !== "groww") {
+    return `The analytics engine is reading ${SOURCE_LABELS[engine.data.source]}, not your Groww reports. Put the three Groww reports in the engine's Groww folder (engine/data/groww) and restart it with npm run engine.`;
+  }
+  return null;
+}
 
 const inlineLink =
   "text-accent hover:underline rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
@@ -79,29 +90,43 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
   // CALC-25: read the day's move from the same ledger split Today uses, so one holding can't
   // be "+₹3K" here and "+₹2.2K" there.
   const dayAttr = readAttribution(db, "day", "Today", 0);
-  const { sync, synced, sync_error, relinked } = await searchParams;
-  const syncError = typeof sync_error === "string" ? SYNC_ERRORS[sync_error] : undefined;
+  const { sync, synced, sync_error, sync_reason, relinked } = await searchParams;
+  const syncError =
+    typeof sync_error === "string" && SYNC_ERRORS[sync_error]
+      ? `${SYNC_ERRORS[sync_error]}${typeof sync_reason === "string" && sync_reason ? ` ${sync_reason}` : ""}`
+      : undefined;
   const holdings = await listHoldings();
   const archived = (await listHoldings(true)).filter((h) => !h.isActive);
   // The Groww sync is offered only when the engine is reading a real Groww statement.
-  const engine = profile.isDemo ? null : await engineHealth(1500);
-  const growwReady = Boolean(engine?.ok && engine.data.source === "groww");
+  const engine = profile.isDemo ? null : await engineHealth();
+  const unavailable = syncUnavailableReason(!!profile.isDemo, engine);
+  const syncBlock = (
+    <div id="groww-sync" className="scroll-mt-24">
+      {unavailable ? (
+        <GrowwSyncUnavailable reason={unavailable} />
+      ) : (
+        <GrowwSyncSection db={db} profileId={profile.id} preview={sync === "preview"} />
+      )}
+    </div>
+  );
   const p = await getPortfolio();
   if (holdings.length === 0 || !p.latestMonth) {
     return (
       <>
         <PageHeader eyebrow={profile.name} title="Welcome to peAk" />
-        {growwReady ? (
-          <div id="groww-sync" className="scroll-mt-24">
-            <GrowwSyncSection db={db} profileId={profile.id} preview={sync === "preview"} />
-          </div>
-        ) : (
+        {syncError && (
+          <p role="alert" className="mb-6 flex items-center gap-2 text-[13px] font-medium text-bad bg-bad-bg px-3 py-2 rounded-lg">
+            <IconAlert /> {syncError}
+          </p>
+        )}
+        {unavailable && (
           <Empty
             icon={<IconBriefcase size={22} />}
             title="Start with your Groww reports"
             body="Download your mutual fund order history and both stock reports from Groww's Reports page, put them in the engine's Groww folder (engine/data/groww), and start the engine with npm run engine. The sync then appears here."
           />
         )}
+        {syncBlock}
       </>
     );
   }
@@ -416,11 +441,7 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
         </Reveal>
       </Section>
 
-      {growwReady && (
-        <div id="groww-sync" className="scroll-mt-24">
-          <GrowwSyncSection db={db} profileId={profile.id} preview={sync === "preview"} />
-        </div>
-      )}
+      {syncBlock}
 
       {archived.length > 0 && (
         <Section label="Kept for history" title="Sold" meta="fully sold · kept so returns and history stay complete">

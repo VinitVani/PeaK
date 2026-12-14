@@ -13,7 +13,9 @@ def main() -> None:
     port = int(os.environ.get("PEAK_ENGINE_PORT", DEFAULT_PORT))
     # Loopback only, deliberately not configurable: portfolio data must not be
     # reachable from another machine.
-    uvicorn.run(create_app(), host="127.0.0.1", port=port, log_level="info")
+    app = create_app()
+    app.state.preload()  # start reading reports now, not on the dashboard's first request
+    uvicorn.run(app, host="127.0.0.1", port=port, log_level="info")
 
 
 if __name__ == "__main__":

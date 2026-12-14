@@ -166,6 +166,7 @@ def load(source: str, sources: Sources) -> Loaded:
         fund_holdings=holdings or [],
         holdings_errors=list(errors),
         loaded_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        loaded_on=date.today(),
         stocks=stocks,
     )
 
@@ -200,17 +201,41 @@ def create_app(
 
     app = FastAPI(title="peAk engine", version=__version__,
                   docs_url=None, redoc_url=None, openapi_url=None)
+    # Held for the whole of a load, so concurrent requests wait for one load
+    # instead of starting their own.
     lock = threading.Lock()
     state: dict[str, Loaded] = {}
 
+    def needs_load() -> bool:
+        # Re-read and re-price once a day, so NAVs never lag the dashboard's
+        # own daily price refresh by more than a day.
+        loaded = state.get("loaded")
+        return loaded is None or loaded.loaded_on != date.today()
+
     def current() -> Loaded:
         with lock:
-            # Re-read and re-price once a day, so NAVs never lag the dashboard's
-            # own daily price refresh by more than a day.
-            stale = "loaded" in state and state["loaded"].loaded_on != date.today()
-            if "loaded" not in state or stale:
+            if needs_load():
                 state["loaded"] = load(resolve_source(requested, sources), sources)
             return state["loaded"]
+
+    def preload() -> threading.Thread:
+        """Load in the background, so /health answers while a slow load runs.
+
+        Reading Groww reports and pricing every holding takes tens of seconds;
+        a health check that waited for it would time out and the dashboard
+        would think the engine was down.
+        """
+        def run() -> None:
+            try:
+                current()
+            except Exception:  # noqa: BLE001 - the next request retries and reports it
+                pass
+
+        thread = threading.Thread(target=run, name="peak-engine-load", daemon=True)
+        thread.start()
+        return thread
+
+    app.state.preload = preload
 
     @app.middleware("http")
     async def loopback_only(request: Request, call_next):
@@ -228,7 +253,19 @@ def create_app(
 
     @app.get("/health")
     def health() -> JSON:
-        loaded = current()
+        loading = not lock.acquire(blocking=False)
+        if not loading:
+            lock.release()
+        loaded = state.get("loaded")
+        if loaded is None and not loading:
+            loaded = current()  # nothing loaded or loading: load now, and report any error
+        elif loaded is not None and not loading and needs_load():
+            preload()  # answer from yesterday's data and refresh behind it
+        if loaded is None:
+            return JSON({"status": "loading",
+                         "error": "The engine is still reading your reports and prices. "
+                                  "This takes about a minute after it starts; try again shortly."},
+                        status_code=503)
         return JSON({
             "status": "ok",
             "version": __version__,

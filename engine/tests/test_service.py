@@ -315,8 +315,71 @@ def test_the_portfolio_is_reloaded_on_a_new_day(groww_app, monkeypatch):
             return service.date(2099, 1, 1)
 
     monkeypatch.setattr(service, "date", Tomorrow)
-    client.get("/health")
+    # /health answers from yesterday's data at once and refreshes behind it ...
+    assert client.get("/health").status_code == 200
+    # ... and any request that needs today's figures waits for that refresh.
+    client.get("/report")
     assert sum(1 for c in calls if c[0] == "refresh") == refreshes + 1
+
+
+def _slow_load(monkeypatch):
+    """Make the service's loader block until released, like reading real Groww reports."""
+    import threading
+
+    import peak_service.app as service
+
+    started, release = threading.Event(), threading.Event()
+    real = service.load
+
+    def slow(*args, **kwargs):
+        started.set()
+        release.wait(5)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(service, "load", slow)
+    return started, release
+
+
+def test_health_answers_while_the_first_load_runs(dirs, monkeypatch):
+    started, release = _slow_load(monkeypatch)
+    cas, holdings, groww_dir = dirs
+    app = create_app(source="demo", cas_dir=cas, holdings_dir=holdings, groww_dir=groww_dir)
+    client = TestClient(app, base_url="http://127.0.0.1")
+
+    thread = app.state.preload()
+    assert started.wait(5)
+    r = client.get("/health")
+    assert r.status_code == 503
+    assert r.json()["status"] == "loading"
+    assert "still reading" in r.json()["error"]
+
+    release.set()
+    thread.join(5)
+    assert client.get("/health").json()["source"] == "demo"
+
+
+def test_health_answers_from_yesterday_while_refreshing(groww_app, monkeypatch):
+    client, _, _ = groww_app
+    before = client.get("/health").json()["loaded_at"]
+
+    import peak_service.app as service
+
+    class Tomorrow(service.date):
+        @classmethod
+        def today(cls):
+            return service.date(2099, 1, 1)
+
+    started, release = _slow_load(monkeypatch)
+    monkeypatch.setattr(service, "date", Tomorrow)
+    try:
+        r = client.get("/health")  # starts the refresh
+        assert r.status_code == 200 and r.json()["loaded_at"] == before
+        assert started.wait(5)
+        r = client.get("/health")  # still refreshing: yesterday's data, not an error
+        assert r.status_code == 200 and r.json()["loaded_at"] == before
+    finally:
+        release.set()
+    client.get("/report")  # waits for the refresh to finish
 
 
 # --- Groww stocks ---------------------------------------------------------------
