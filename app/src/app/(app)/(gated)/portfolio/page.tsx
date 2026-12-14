@@ -11,12 +11,12 @@ import { RefreshPrices } from "@/components/refresh-prices";
 import { Badge, ClassDot, Delta, Empty, Figure, FigureRow, LinkButton, PageHeader, Section, Td, Th } from "@/components/ui";
 import { readAttribution } from "@/lib/daily";
 import { pageConn } from "@/lib/db";
-import { applyLivePrices, dayMoveLabel, type HoldingSummary, type Portfolio } from "@/lib/finance";
+import { dayMoveLabel, type HoldingSummary, type LiveView, type Portfolio } from "@/lib/finance";
 import { currentMonth, dateShort, inr, inrDelta, inrPrecise, monthLabel, pct, pctDelta, timeLabel } from "@/lib/format";
 import { buildInsights, PASSIVE_RE, type Insight } from "@/lib/insights";
-import { lastFetchedAt, readPriceCache } from "@/lib/prices";
+import { lastFetchedAt } from "@/lib/prices";
 import { SOURCE_LABELS, engineHealth } from "@/lib/engine";
-import { getPortfolio, getSettings, listHoldings } from "@/lib/queries";
+import { getLivePortfolio, getPortfolio, getSettings, listHoldings } from "@/lib/queries";
 import { ASSET_CLASSES, ASSET_CLASS_LABELS, HOLDING_TYPE_LABELS, type AssetClass } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Portfolio" };
@@ -57,7 +57,9 @@ function ReturnCell({ xirr, returnPct, annualized }: { xirr: number | null; retu
   );
 }
 
-function ReturnFigure({ p, totalGainPctNow }: { p: Portfolio; totalGainPctNow: number | null }) {
+function ReturnFigure({ p, totalGainPctNow, isDemo }: { p: Portfolio; totalGainPctNow: number | null; isDemo: boolean }) {
+  // Say so when the figure is the month-end estimate, not the engine's transaction-dated one.
+  const estimate = !isDemo && p.returnsSource === "month-ends" ? " · estimated from month-ends while the engine is off or the sync is pending" : "";
   if (p.portfolioXirr === null || p.portfolioReturnPct === null) {
     return (
       <Figure
@@ -68,9 +70,9 @@ function ReturnFigure({ p, totalGainPctNow }: { p: Portfolio; totalGainPctNow: n
     );
   }
   if (p.xirrAnnualized) {
-    return <Figure label="XIRR" value={<CountUp value={p.portfolioXirr * 100} format="pct" />} sub={`Annualised · since ${monthLabel(p.months[0])}`} />;
+    return <Figure label="XIRR" value={<CountUp value={p.portfolioXirr * 100} format="pct" />} sub={`Annualised · since ${monthLabel(p.months[0])}${estimate}`} />;
   }
-  return <Figure label="Return since tracking" value={<CountUp value={p.portfolioReturnPct} format="pctDelta" />} sub={"On the money you've put in · XIRR after 1 year"} />;
+  return <Figure label="Return since tracking" value={<CountUp value={p.portfolioReturnPct} format="pctDelta" />} sub={`On the money you've put in · XIRR after 1 year${estimate}`} />;
 }
 
 /** Boxless sub-panel header matching ChartShell's title row, for the pure-HTML charts. */
@@ -90,7 +92,7 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
   // CALC-25: read the day's move from the same ledger split Today uses, so one holding can't
   // be "+₹3K" here and "+₹2.2K" there.
   const dayAttr = readAttribution(db, "day", "Today", 0);
-  const { sync, synced, sync_error, sync_reason, relinked } = await searchParams;
+  const { sync, synced, sync_error, sync_reason } = await searchParams;
   const syncError =
     typeof sync_error === "string" && SYNC_ERRORS[sync_error]
       ? `${SYNC_ERRORS[sync_error]}${typeof sync_reason === "string" && sync_reason ? ` ${sync_reason}` : ""}`
@@ -135,12 +137,10 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
   const isStale = p.latestMonth < currentMonth();
   const hasHistory = p.series.length >= 2;
 
+  const { cache, live, hasLive } = await getLivePortfolio();
   const linkedIds = new Set(holdings.filter((h) => h.priceSource).map((h) => h.id));
-  const cache = await readPriceCache(db);
-  const live = applyLivePrices(p, cache, linkedIds);
   const fetchedAt = lastFetchedAt(cache);
   const lastAttempt = Array.from(cache.values()).reduce<string | null>((a, c) => (!a || c.fetchedAt > a ? c.fetchedAt : a), null);
-  const hasLive = live.covered > 0;
   const nameById = new Map(holdings.map((h) => [h.id, h.name]));
 
   const insights = buildInsights(p, settings, hasLive ? live : null);
@@ -268,7 +268,7 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
               delta={totalGainPctNow === null ? undefined : { value: totalGainPctNow, text: pctDelta(totalGainPctNow) }}
               sub="on cost"
             />
-            <ReturnFigure p={p} totalGainPctNow={totalGainPctNow} />
+            <ReturnFigure p={p} totalGainPctNow={totalGainPctNow} isDemo={!!profile.isDemo} />
             {hasHistory ? (
               <Figure
                 label="Monthly change"
@@ -287,7 +287,7 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
               <Figure
                 label="Since last update"
                 value={hasLive ? <CountUp value={live.change} format="inrDelta" /> : "—"}
-                sub={hasLive ? `vs ${monthLabel(p.latestMonth)} values` : "Link holdings to live prices"}
+                sub={hasLive ? `vs ${monthLabel(p.latestMonth)} values` : "Waiting for today's prices"}
               />
             )}
           </FigureRow>
@@ -304,14 +304,6 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
           <IconAlert /> {syncError}
         </p>
       )}
-      {/* DAILY-10: the daily history was priced with the old ticker, so it was cleared. */}
-      {relinked && (
-        <p className="mb-6 text-[13px] text-ink-2 leading-relaxed">
-          That holding now tracks a different ticker, so its daily price history was cleared. Use{" "}
-          <Link href="/settings" className={inlineLink}>Rebuild 90-day history</Link> in Settings to reconstruct it.
-        </p>
-      )}
-
       {live.errors.length > 0 && (
         <p role="status" className="mb-8 border-l-2 border-warn pl-3.5 text-[13px] leading-[1.6] text-ink-2">
           <span className="font-medium text-ink">Some prices couldn&apos;t be refreshed.</span>{" "}
@@ -384,7 +376,7 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
       <Section
         label="Detail"
         title="Every holding"
-        meta={<span>{hasLive ? "Grouped by asset class · live = fetched price × recorded units" : "Grouped by asset class"}</span>}
+        meta={<span>{hasLive ? "Grouped by asset class · live = today's price × units from Groww" : "Grouped by asset class"}</span>}
       >
         <Reveal delay={70} className="relative overflow-x-auto">
           <table className="w-full text-[13px] tnum min-w-[980px]">
@@ -432,7 +424,7 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
                   <ReturnCell xirr={p.portfolioXirr} returnPct={p.portfolioReturnPct} annualized={p.xirrAnnualized} />
                 </Td>
                 <Td align="right">
-                  <Delta value={p.monthChangePct} text={p.monthChangePct === null ? "—" : pctDelta(p.monthChangePct)} />
+                  <Delta value={p.monthMarketPct} text={p.monthMarketPct === null ? "—" : pctDelta(p.monthMarketPct)} />
                 </Td>
                 <Td align="right">100%</Td>
               </tr>
@@ -487,7 +479,7 @@ function GroupRows({
   totalValue,
 }: {
   group: { assetClass: AssetClass; rows: HoldingSummary[]; value: number; liveValue: number; invested: number };
-  live: ReturnType<typeof applyLivePrices>["byHolding"];
+  live: LiveView["byHolding"];
   linkedIds: Set<number>;
   showLive: boolean;
   totalValue: number;

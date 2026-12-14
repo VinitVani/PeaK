@@ -4,12 +4,10 @@ import { IconCheck, IconInfo, IconLayers } from "@/components/icons";
 import { CountUp, Reveal } from "@/components/motion";
 import { Badge, Empty, Figure, FigureRow, PageHeader, Section, Td, Th } from "@/components/ui";
 import { pageConn } from "@/lib/db";
-import { applyLivePrices } from "@/lib/finance";
 import { dateShort, inr, inrCompact, pct, timeLabel } from "@/lib/format";
 import { readLookThrough } from "@/lib/fund-portfolios";
 import { EXPOSURE_KIND_LABELS, KIND_COLOR, type Exposure, type LookHolding } from "@/lib/lookthrough";
-import { readPriceCache } from "@/lib/prices";
-import { getPortfolio, listHoldings } from "@/lib/queries";
+import { getLivePortfolio, getPortfolio, listHoldings } from "@/lib/queries";
 
 export const metadata: Metadata = { title: "Look-through" };
 
@@ -60,9 +58,7 @@ export default async function ExposurePage({ searchParams }: PageProps<"/exposur
     );
   }
 
-  // Same valuation as Overview: live prices where available, else the latest monthly value.
-  const linkedIds = new Set(holdings.filter((h) => h.priceSource).map((h) => h.id));
-  const live = applyLivePrices(p, await readPriceCache(db), linkedIds);
+  const { live } = await getLivePortfolio();
   const symbolById = new Map(holdings.map((h) => [h.id, h.symbol]));
   const valued: LookHolding[] = p.holdings
     .map((h) => ({ id: h.id, name: h.name, type: h.type, assetClass: h.assetClass, symbol: symbolById.get(h.id) ?? null, value: live.byHolding.get(h.id)?.value ?? h.value }))
@@ -115,7 +111,7 @@ export default async function ExposurePage({ searchParams }: PageProps<"/exposur
         <Empty
           icon={<IconLayers size={22} />}
           title="No funds or shares to split"
-          body="Link your mutual funds (AMFI scheme code) and shares (NSE/BSE ticker) to live prices on the Holdings page — those links are how PeaK finds each fund's portfolio."
+          body="Look-through splits the funds and shares that come from your Groww reports. Sync from Groww on Portfolio first."
         />
       ) : !fetchedAny ? (
         <Empty

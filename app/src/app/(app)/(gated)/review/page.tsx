@@ -245,7 +245,7 @@ export default async function ReviewPage({ searchParams }: PageProps<"/review">)
               <ReviewMemo r={latest} current />
             </Reveal>
           ) : (
-            <Empty icon={<IconSparkles size={22} />} title={`No review for ${monthLabel(month)} yet`} body="Write one whenever you like — the end of the month, after recording your monthly update, is the natural moment. Each review is kept, so you can look back at what you decided and why." />
+            <Empty icon={<IconSparkles size={22} />} title={`No review for ${monthLabel(month)} yet`} body="Write one whenever you like — the end of the month, after syncing from Groww, is the natural moment. Each review is kept, so you can look back at what you decided and why." />
           )}
 
           {history.length > 0 && (

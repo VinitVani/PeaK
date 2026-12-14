@@ -1,4 +1,4 @@
-import { eq, isNotNull } from "drizzle-orm";
+import { isNotNull } from "drizzle-orm";
 import { activeDb, holdings, priceCache, type Db } from "./db";
 import { INDIAN_TICKER_RE, type LivePrice, type PriceSource } from "./types";
 
@@ -102,11 +102,6 @@ export async function fetchMfHistory(schemeCode: string, days: number): Promise<
   return out.reverse();
 }
 
-export async function searchMf(q: string): Promise<{ symbol: string; name: string; meta: string }[]> {
-  const j = await getJson<{ schemeCode: number; schemeName: string }[]>(`https://api.mfapi.in/mf/search?q=${encodeURIComponent(q)}`);
-  return j.slice(0, 12).map((r) => ({ symbol: String(r.schemeCode), name: r.schemeName, meta: `Scheme ${r.schemeCode}` }));
-}
-
 // ---------- Stocks / ETFs / bonds / commodities / indices (Yahoo Finance) ----------
 
 type SparkRow = {
@@ -168,24 +163,6 @@ export async function fetchYahooHistoryBatch(symbols: string[], range = "3mo"): 
     out.set(sym, Array.from(byDate.values()));
   }
   return out;
-}
-
-type YahooSearch = {
-  quotes?: { symbol: string; shortname?: string; longname?: string; exchDisp?: string; quoteType?: string }[];
-};
-
-/** CALC-07: only NSE/BSE listings are offered, because every value in PeaK is in rupees. */
-export async function searchYahoo(q: string): Promise<{ symbol: string; name: string; meta: string }[]> {
-  const j = await yahooJson<YahooSearch>(
-    `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(q)}&quotesCount=20&newsCount=0&listsCount=0`,
-  );
-  const rows = (j.quotes ?? []).filter((r) => r.quoteType && ["EQUITY", "ETF", "MUTUALFUND"].includes(r.quoteType) && INDIAN_TICKER_RE.test(r.symbol));
-  rows.sort((a, b) => Number(b.symbol.endsWith(".NS")) - Number(a.symbol.endsWith(".NS")));
-  return rows.slice(0, 10).map((r) => ({
-    symbol: r.symbol,
-    name: r.longname ?? r.shortname ?? r.symbol,
-    meta: [r.exchDisp, r.quoteType].filter(Boolean).join(" · "),
-  }));
 }
 
 // ---------- Gold spot in INR per gram ----------
@@ -300,11 +277,6 @@ export async function readPriceCache(dbArg?: Db): Promise<Map<number, LivePrice>
       },
     ]),
   );
-}
-
-export async function clearPriceCache(holdingId: number, dbArg?: Db) {
-  const db = dbArg ?? (await activeDb());
-  db.delete(priceCache).where(eq(priceCache.holdingId, holdingId)).run();
 }
 
 /** Newest *successful* refresh across the cache, or null when nothing has succeeded (DAILY-04). */

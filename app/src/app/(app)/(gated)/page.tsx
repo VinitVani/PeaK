@@ -14,11 +14,11 @@ import { Badge, Delta, Empty, LinkButton, PageHeader, Section } from "@/componen
 import { buildAlerts, nextSipDate, type Alert, type HoldingMove } from "@/lib/alerts";
 import { dailyRowCount, hasRowsToday, readAttribution, readBenchmark, readDailySeries, readHoldingPeaks, readStreak, type Attribution } from "@/lib/daily";
 import { pageConn } from "@/lib/db";
-import { applyLivePrices, dayMoveLabel } from "@/lib/finance";
+import { dayMoveLabel } from "@/lib/finance";
 import { currentMonth, dateShort, inr, inrCompact, inrDelta, monthLabel, pct, pctDelta, timeLabel, todayIst } from "@/lib/format";
 import { readMarket } from "@/lib/market";
-import { lastFetchedAt, readPriceCache } from "@/lib/prices";
-import { getPortfolio, getSettings, listHoldings } from "@/lib/queries";
+import { lastFetchedAt } from "@/lib/prices";
+import { getLivePortfolio, getPortfolio, getSettings, listHoldings } from "@/lib/queries";
 import { ASSET_CLASS_LABELS } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Today" };
@@ -99,10 +99,7 @@ export default async function TodayPage() {
   }
 
   const settings = await getSettings();
-  const cache = await readPriceCache(db);
-  const linkedIds = new Set(holdings.filter((h) => h.priceSource).map((h) => h.id));
-  const live = applyLivePrices(p, cache, linkedIds);
-  const hasLive = live.covered > 0;
+  const { cache, live, hasLive } = await getLivePortfolio();
   const fetchedAt = lastFetchedAt(cache);
   const lastAttempt = Array.from(cache.values()).reduce<string | null>((a, c) => (!a || c.fetchedAt > a ? c.fetchedAt : a), null);
 
@@ -134,7 +131,7 @@ export default async function TodayPage() {
   // A fund NAV cached without its day move (fetched before funds reported one) hides the fund
   // from Latest move until the next refresh — re-fetch, at most hourly.
   const navWithoutMove = Array.from(cache.values()).some((c) => c.source === "mfapi" && c.price !== null && c.dayChangePct === null && !c.error);
-  const needsCapture = !hasRowsToday(db) || (linkedIds.size > 0 && (hoursSince(lastAttempt) > 4 || (navWithoutMove && hoursSince(lastAttempt) > 1)));
+  const needsCapture = !hasRowsToday(db) || (live.linked > 0 && (hoursSince(lastAttempt) > 4 || (navWithoutMove && hoursSince(lastAttempt) > 1)));
 
   const totalNow = hasLive ? live.total : p.totalValue;
   // Latest move: each priced holding's own last one-day move (NAVs lag stock prices by a day,
@@ -172,6 +169,10 @@ export default async function TodayPage() {
   });
   const investedNow = p.holdings.reduce((t, h) => t + h.invested, 0);
   const gainNow = totalNow - investedNow;
+  // CALC-22: the percentage counts only holdings with a cost, the same rule Portfolio uses.
+  const costed = p.holdings.filter((h) => h.invested > 0);
+  const costedInvested = costed.reduce((t, h) => t + h.invested, 0);
+  const gainPctNow = costedInvested > 0 ? (costed.reduce((t, h) => t + (live.byHolding.get(h.id)?.value ?? h.value) - h.invested, 0) / costedInvested) * 100 : null;
   const latestRows: MoveRow[] = p.holdings.map((h) => {
     const lv = live.byHolding.get(h.id);
     const lp = cache.get(h.id);
@@ -246,7 +247,7 @@ export default async function TodayPage() {
       title: "Net worth · gain by holding",
       subtitle: "What each holding has gained or lost since you bought it (current value − money invested).",
       total: gainNow,
-      pct: investedNow > 0 ? (gainNow / investedNow) * 100 : null,
+      pct: gainPctNow,
       range: `${inr(investedNow)} invested → ${inr(totalNow)} now`,
       rows: gainRows,
       flows: 0,
@@ -491,7 +492,6 @@ export default async function TodayPage() {
 
           <Reveal delay={160} className="mt-12">
             <Section title="Up next" meta={sipMonthTotal ? <span className="font-mono text-[11px] text-muted">{inrCompact(sipMonthTotal)} of SIPs each month</span> : undefined}>
-            {!sipMonthTotal && <p className="mb-3 text-[12.5px] text-muted">Add SIP details on a holding to see them here.</p>}
             <ul className="divide-y divide-line">
               {upcoming.map((s) => (
                 <li key={s.id} className="flex items-center justify-between gap-3 py-2.5 text-[13px] first:pt-0 last:pb-0">

@@ -433,24 +433,6 @@ export function readHoldingPeaks(db: Db, days = HISTORY_DAYS): Map<number, Price
   return out;
 }
 
-/**
- * Drops a holding's daily history. DAILY-10: after its ticker or scheme code changes, every
- * stored price belongs to the old instrument — keeping them would read the switch as a
- * one-day market move and leave a permanent step in the performance index.
- */
-export function clearHoldingHistory(db: Db, holdingId: number): number {
-  return db.delete(dailyValues).where(eq(dailyValues.holdingId, holdingId)).run().changes;
-}
-
-/**
- * Drops the daily rows belonging to one month. DATA-09: `daily_values` has no foreign key to
- * `snapshots`, so deleting a monthly update would otherwise leave Today and the 90-day chart
- * reporting values derived from a month that no longer exists.
- */
-export function clearMonthHistory(db: Db, month: string): number {
-  return db.delete(dailyValues).where(sql`${dailyValues.date} like ${`${month}-%`}`).run().changes;
-}
-
 /** Benchmark closes aligned to the portfolio series dates (forward-filled). */
 export function readBenchmark(db: Db, dates: string[]): Map<string, number> {
   // DAILY-07: never project the first stored close backwards — the comparison would claim

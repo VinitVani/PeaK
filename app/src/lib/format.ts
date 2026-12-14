@@ -124,6 +124,3 @@ export function dateShort(iso: string): string {
   return `${d} ${MONTHS[m - 1]}${y !== Number(todayIst().slice(0, 4)) ? ` ${y}` : ""}`;
 }
 
-export function isValidMonth(s: string): boolean {
-  return /^\d{4}-(0[1-9]|1[0-2])$/.test(s);
-}

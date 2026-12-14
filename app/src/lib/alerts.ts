@@ -73,7 +73,7 @@ export function buildAlerts(i: AlertInputs): Alert[] {
         const days = Math.max(1, Math.round(ageH / 24)); // FMT-04
         warn.push({ tone: "warn", title: "Prices are stale", body: `The last successful refresh was ${days} day${days === 1 ? "" : "s"} ago. Refresh to bring today's values up to date.` });
       } else if (failing > 0) {
-        warn.push({ tone: "warn", title: `${failing} price${failing === 1 ? "" : "s"} failed to refresh`, body: `Those holdings are showing their last good price. See the Overview for details.`, href: "/portfolio" });
+        warn.push({ tone: "warn", title: `${failing} price${failing === 1 ? "" : "s"} failed to refresh`, body: `Those holdings are showing their last good price. See Portfolio for details.`, href: "/portfolio" });
       }
     }
   }

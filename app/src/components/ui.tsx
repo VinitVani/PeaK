@@ -1,37 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-export function Card({
-  title,
-  subtitle,
-  action,
-  children,
-  className = "",
-  padded = true,
-}: {
-  title?: string;
-  subtitle?: string;
-  action?: ReactNode;
-  children: ReactNode;
-  className?: string;
-  padded?: boolean;
-}) {
-  return (
-    <section className={`card ${padded ? "p-5 sm:p-6" : ""} ${className}`}>
-      {(title || action) && (
-        <header className={`flex items-start justify-between gap-4 ${padded ? "mb-5" : "px-5 sm:px-6 pt-5 pb-4 border-b border-line"}`}>
-          <div className="min-w-0">
-            {title && <h2 className="text-[15px] font-semibold tracking-tight">{title}</h2>}
-            {subtitle && <p className="text-[13px] text-ink-2 mt-0.5">{subtitle}</p>}
-          </div>
-          {action && <div className="shrink-0">{action}</div>}
-        </header>
-      )}
-      {children}
-    </section>
-  );
-}
-
 /**
  * Document masthead: every page opens with one. Serif title, optional statement
  * figures below, closed by the masthead rule — the strongest line on the page.

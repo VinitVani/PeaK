@@ -37,26 +37,6 @@ export const ASSET_CLASS_LABELS: Record<AssetClass, string> = {
   other: "Other",
 };
 
-// Sensible default class per type; the user can override (e.g. a debt MF).
-export const DEFAULT_ASSET_CLASS: Record<HoldingType, AssetClass> = {
-  bank: "cash",
-  fd: "debt",
-  mf: "equity",
-  stock: "equity",
-  bond: "debt",
-  ppf: "debt",
-  epf: "debt",
-  nps: "hybrid",
-  gold: "gold",
-  other: "other",
-};
-
-// Types where "invested" is meaningless and always equals value.
-export const CASH_LIKE_TYPES: ReadonlySet<HoldingType> = new Set(["bank"]);
-
-// Types that carry units × price (value derived).
-export const UNIT_PRICED_TYPES: ReadonlySet<HoldingType> = new Set(["mf", "stock", "gold"]);
-
 // Fixed categorical slot per asset class (never reassigned by rank).
 // Light/dark are the validated dataviz palette steps.
 export const ASSET_CLASS_COLOR: Record<AssetClass, { light: string; dark: string }> = {
@@ -73,26 +53,6 @@ export const PRICE_SOURCES = ["mfapi", "yahoo", "gold_spot"] as const;
 /** CALC-07: stock/ETF tickers must be NSE (.NS) or BSE (.BO) listings — every value in PeaK is in rupees. */
 export const INDIAN_TICKER_RE = /^[A-Z0-9&_.-]+\.(NS|BO)$/i;
 export type PriceSource = (typeof PRICE_SOURCES)[number];
-
-export const PRICE_SOURCE_LABELS: Record<PriceSource, string> = {
-  mfapi: "AMFI NAV via mfapi.in",
-  yahoo: "Yahoo Finance",
-  gold_spot: "Gold spot, ₹/gram (intl. price × USD/INR)",
-};
-
-/** Which live sources make sense for each holding type (first = default). */
-export const SOURCES_FOR_TYPE: Record<HoldingType, PriceSource[]> = {
-  bank: [],
-  fd: [],
-  mf: ["mfapi"],
-  stock: ["yahoo"],
-  bond: ["yahoo"],
-  ppf: [],
-  epf: [],
-  nps: [],
-  gold: ["gold_spot", "yahoo"],
-  other: ["yahoo", "mfapi"],
-};
 
 export type LivePrice = {
   holdingId: number;

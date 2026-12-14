@@ -203,7 +203,7 @@ export function buildRebalancePlan(positions: ClassPosition[], targets: Settings
   }
 
   const after: ClassPosition[] = ASSET_CLASSES.map((c) => ({ assetClass: c, value: applied.get(c) ?? 0 })).filter((p) => p.value > 0.5);
-  // Drift in percentage points against the whole portfolio, matching the Overview bars.
+  // Drift in percentage points against the whole portfolio, matching Portfolio's allocation bars.
   const driftAgainstWhole = (vals: (c: AssetClass) => number, tot: number) =>
     targeted.reduce((t, c) => t + Math.abs((tot > 0 ? (vals(c) / tot) * 100 : 0) - (targets[c] ?? 0)), 0);
   return {

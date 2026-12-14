@@ -63,7 +63,7 @@ export function RebalanceClient({
   const valueOf = (c: AssetClass) => positions.find((p) => p.assetClass === c)?.value ?? 0;
   const rows = ASSET_CLASSES.filter((c) => (targets[c] ?? 0) > 0 || valueOf(c) > 0).map((c) => {
     // All shares of the same whole (totalAfter), so the two fills and the target tick
-    // sit on one scale — the same basis as the Overview drift bars.
+    // sit on one scale — the same basis as Portfolio's allocation bars.
     const share = (v: number) => (plan.totalAfter > 0 ? (v / plan.totalAfter) * 100 : 0);
     return {
       assetClass: c,

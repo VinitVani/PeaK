@@ -13,12 +13,11 @@ const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
 
 export type EngineResult<T> = { ok: true; data: T } | { ok: false; reason: string };
 
-export type EngineSource = "demo" | "groww" | "cas";
+export type EngineSource = "demo" | "groww";
 
 export const SOURCE_LABELS: Record<EngineSource, string> = {
-  demo: "demo portfolio",
-  groww: "your Groww order history",
-  cas: "your CAS statements",
+  demo: "its demo portfolio",
+  groww: "your Groww reports",
 };
 
 export type EngineHealth = {
@@ -29,85 +28,6 @@ export type EngineHealth = {
   fund_disclosures: number;
   loaded_at: string;
 };
-
-/** Every rupee figure arrives with a preformatted `*_inr` string; display those, never reformat. */
-export type EngineTotals = {
-  value: number;
-  value_inr: string;
-  invested: number;
-  invested_inr: string;
-  unrealised_pnl: number;
-  unrealised_pnl_inr: string;
-  absolute_return_pct: number | null;
-  portfolio_xirr_pct: number | null;
-  value_without_cost_basis: number;
-  value_without_cost_basis_inr: string;
-  xirr_covers_value: number;
-  xirr_covers_value_inr: string;
-  xirr_excludes_value: number;
-  xirr_excludes_value_inr: string;
-};
-
-export type EngineHolding = {
-  name: string;
-  kind: string;
-  asset_class: string;
-  value: number;
-  value_inr: string;
-  /** null when the cost basis is unknown; never treat as zero. */
-  invested: number | null;
-  invested_inr: string | null;
-  unrealised_pnl: number | null;
-  unrealised_pnl_inr: string | null;
-  pct_of_portfolio: number;
-  xirr_pct: number | null;
-  has_history: boolean;
-  amfi_code: string | null;
-};
-
-export type EngineAllocation = {
-  asset_class: string;
-  value: number;
-  value_inr: string;
-  actual_pct: number;
-};
-
-export type EngineTax = {
-  covers_value: number;
-  covers_value_inr: string;
-  excludes_value: number;
-  excludes_value_inr: string;
-  basis: { finance_act: string; equity_ltcg_exemption_inr: string; equity_ltcg_months: number; nonequity_ltcg_months: number };
-  summary: Record<string, number>;
-  summary_inr: {
-    equity_ltcg_inr: string;
-    equity_stcg_inr: string;
-    nonequity_ltcg_inr: string;
-    nonequity_stcg_inr: string;
-    ltcg_exemption_used_inr: string;
-    ltcg_exemption_left_inr: string;
-    estimated_equity_tax_inr: string;
-  };
-  approaching_long_term: { holding: string; lot_date: string; days_to_long_term: number; unrealised_gain: number; unrealised_gain_inr: string }[];
-};
-
-export type EngineReport = {
-  source: EngineSource;
-  report: {
-    as_of: string;
-    totals: EngineTotals;
-    allocation: EngineAllocation[];
-    concentration: unknown;
-    holdings: EngineHolding[];
-    tax: EngineTax;
-    warnings: string[];
-    look_through?: unknown;
-  };
-};
-
-export type EngineTool = { name: string; description: string; parameters: Record<string, unknown> };
-
-export type EngineToolResult = { tool: string; source: EngineSource; result: Record<string, unknown> };
 
 /** The engine's address. Only loopback addresses are accepted: portfolio data stays on this machine. */
 export function engineUrl(): EngineResult<string> {
@@ -155,23 +75,6 @@ export function engineHealth(timeoutMs = 2500) {
   return request<EngineHealth>("/health", {}, timeoutMs);
 }
 
-export function engineReport(timeoutMs = 15_000) {
-  return request<EngineReport>("/report", {}, timeoutMs);
-}
-
-export function engineTools(timeoutMs = 5000) {
-  return request<{ tools: EngineTool[] }>("/tools", {}, timeoutMs);
-}
-
-/** Some tools fetch NAV history over the network, so the default ceiling is generous. */
-export function callEngineTool(name: string, args: Record<string, unknown> = {}, timeoutMs = 60_000) {
-  return request<EngineToolResult>(
-    `/tools/${encodeURIComponent(name)}`,
-    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ arguments: args }) },
-    timeoutMs,
-  );
-}
-
 export type GrowwMonth = { month: string; units: number; invested: number; nav: number; value: number };
 /** A Groww fund or stock. Funds carry `amfi_code`; stocks carry `ticker` (e.g. "RELIANCE.NS") and `isin`. */
 export type GrowwFund = {
@@ -189,27 +92,54 @@ export type GrowwFund = {
 };
 export type GrowwMonthly = { source: "groww"; as_of: string; statement: string[]; funds: GrowwFund[]; unmatched: string[] };
 
-/** Month-end figures per Groww fund. The first call downloads NAV histories, so it can be slow. */
+/** Month-end figures per Groww fund and stock. Slow only while the engine is still loading. */
 export function engineGrowwMonthly(timeoutMs = 180_000) {
   return request<GrowwMonthly>("/groww/monthly", {}, timeoutMs);
 }
 
-let xirrCache: { at: number; byCode: Map<string, number> } | null = null;
+// ---------- Returns ----------
+
+type EngineReturns = {
+  source: EngineSource;
+  portfolio: { xirr_pct: number | null; first_flow: string | null };
+  holdings: { kind: "mf" | "stock"; amfi_code: string | null; ticker: string | null; aliases: string[]; xirr_pct: number | null; first_flow: string | null }[];
+};
+
+/** XIRR as a fraction (0.124 = 12.4%) and the date of the first transaction behind it. */
+export type ReturnFigure = { xirr: number | null; firstFlow: string | null };
+export type ReturnsIndex = { byKey: Map<string, ReturnFigure>; portfolio: ReturnFigure };
+
+/** "SETFNIF50.NS" and "setfnif50" are the same stock. */
+export const baseSymbol = (s: string) => s.replace(/\.(NS|BO)$/i, "").toUpperCase();
+
+/** How a holding is looked up in the returns index: funds by AMFI code, stocks by symbol. */
+export const returnKey = {
+  mf: (amfiCode: string) => `mf:${amfiCode}`,
+  stock: (symbol: string) => `stock:${baseSymbol(symbol)}`,
+};
+
+let returnsCache: { at: number; value: ReturnsIndex | null } | null = null;
 
 /**
- * The engine's transaction-based XIRR per AMFI code, as a fraction (0.124 = 12.4%).
- * Cached for a minute and given a short timeout: every page asks for it, and a stopped
- * engine must not slow them down. Empty when the engine isn't reading real statements.
+ * The engine's returns for every Groww holding and for the whole portfolio, worked out
+ * from every transaction date. Null when the engine is off or isn't reading Groww reports.
+ * Cached for a minute with a short timeout: every page asks, and a stopped engine must not
+ * slow them down.
  */
-export async function engineXirrByCode(): Promise<Map<string, number>> {
-  if (xirrCache && Date.now() - xirrCache.at < 60_000) return xirrCache.byCode;
-  const res = await engineReport(1500);
-  const byCode = new Map<string, number>();
-  if (res.ok && res.data.source !== "demo") {
-    for (const h of res.data.report.holdings) {
-      if (h.amfi_code && h.xirr_pct !== null && h.value > 0) byCode.set(h.amfi_code, h.xirr_pct / 100);
+export async function engineReturns(): Promise<ReturnsIndex | null> {
+  if (returnsCache && Date.now() - returnsCache.at < 60_000) return returnsCache.value;
+  const res = await request<EngineReturns>("/returns", {}, 1500);
+  let value: ReturnsIndex | null = null;
+  if (res.ok && res.data.source === "groww") {
+    const frac = (pct: number | null) => (pct === null ? null : pct / 100);
+    const byKey = new Map<string, ReturnFigure>();
+    for (const h of res.data.holdings) {
+      const figure = { xirr: frac(h.xirr_pct), firstFlow: h.first_flow };
+      if (h.kind === "mf" && h.amfi_code) byKey.set(returnKey.mf(h.amfi_code), figure);
+      if (h.kind === "stock") for (const sym of [h.ticker, ...h.aliases]) if (sym) byKey.set(returnKey.stock(sym), figure);
     }
+    value = { byKey, portfolio: { xirr: frac(res.data.portfolio.xirr_pct), firstFlow: res.data.portfolio.first_flow } };
   }
-  xirrCache = { at: Date.now(), byCode };
-  return byCode;
+  returnsCache = { at: Date.now(), value };
+  return value;
 }

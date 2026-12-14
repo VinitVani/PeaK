@@ -142,7 +142,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
                 )}
               </Field>
             </div>
-            <p className="text-[12px] text-muted">The model only receives the same numbers Overview shows — you can inspect them under every review — and every figure it writes back is checked against them.</p>
+            <p className="text-[12px] text-muted">The model only receives the same numbers Portfolio shows — you can inspect them under every review — and every figure it writes back is checked against them.</p>
           </FormSection>
 
           <div className="py-6 border-b border-line flex flex-wrap gap-2">
@@ -152,7 +152,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
         </Reveal>
 
         <Reveal delay={40}>
-        <FormSection title="Analytics engine" description="The local Python engine that computes XIRR, tax and look-through from your Groww order history. It runs on this Mac and only answers requests from it.">
+        <FormSection title="Analytics engine" description="The local Python engine that reads your Groww reports and works out every holding, month and return from them. It runs on this Mac and only answers requests from it.">
           {engine.ok ? (
             <p role="status" className="flex items-start gap-2 text-[13px] text-good">
               <IconCheck />

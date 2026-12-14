@@ -9,7 +9,8 @@
     "lint": "eslint",
     "seed:demo": "node scripts/seed-demo.mjs",
     "typecheck": "next typegen && tsc --noEmit",
-    "engine": "cd ../engine && .venv/bin/python -m peak_service"
+    "engine": "cd ../engine && .venv/bin/python -m peak_service",
+    "test": "node --import tsx --test tests/*.test.ts"
   },
   "dependencies": {
     "better-sqlite3": "^13.0.3",
@@ -29,6 +30,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.3.5",
     "tailwindcss": "^4",
+    "tsx": "^4.23.16",
     "typescript": "^5"
   }
 }

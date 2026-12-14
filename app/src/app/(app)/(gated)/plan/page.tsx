@@ -9,11 +9,9 @@ import { RebalanceClient } from "@/components/rebalance-client";
 import { Empty, Figure, FigureRow, LinkButton, PageHeader, Section } from "@/components/ui";
 import { readBenchmark, readDailySeries } from "@/lib/daily";
 import { pageConn } from "@/lib/db";
-import { applyLivePrices } from "@/lib/finance";
 import { currentMonth, inrCompact, monthLabel, todayIst } from "@/lib/format";
 import { buildRebalancePlan, counterfactual, estimateReturns, projectGoal, type ClassPosition, type GoalProjection } from "@/lib/plan";
-import { readPriceCache } from "@/lib/prices";
-import { getHoldingEntries, getPortfolio, getSettings, listHoldings } from "@/lib/queries";
+import { getHoldingEntries, getLivePortfolio, getPortfolio, getSettings, listHoldings } from "@/lib/queries";
 import { buildTaxView, holdingTax, isListedEquity, TAX_RULES, type HoldingTaxRow } from "@/lib/tax";
 import { ASSET_CLASS_LABELS } from "@/lib/types";
 
@@ -58,13 +56,10 @@ export default async function PlanPage() {
   }
 
   const settings = await getSettings();
-  const cache = await readPriceCache(db);
-  const linkedIds = new Set(holdings.filter((h) => h.priceSource).map((h) => h.id));
-  const live = applyLivePrices(p, cache, linkedIds);
-  const totalNow = live.covered > 0 ? live.total : p.totalValue;
+  const { cache, totalNow, byClassNow } = await getLivePortfolio();
 
-  // ---- Rebalance inputs: snapshot values by class, the same basis as Overview's drift ----
-  const positions: ClassPosition[] = p.byClass.filter((c) => c.value > 0).map((c) => ({ assetClass: c.assetClass, value: c.value }));
+  // ---- Rebalance inputs: today's value per class, the same basis as Portfolio's allocation ----
+  const positions: ClassPosition[] = byClassNow;
   const hasTargets = Object.values(settings.targets).some((t) => (t ?? 0) > 0);
   const driftBefore = hasTargets ? buildRebalancePlan(positions, settings.targets, 0, false).driftBefore : null;
 

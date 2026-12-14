@@ -3,12 +3,11 @@ import { CommandPalette } from "@/components/command-palette";
 import { ContextStrip } from "@/components/context-strip";
 import { PinGate } from "@/components/pin-gate";
 import { AccessError, hasPin, isUnlocked } from "@/lib/auth";
-import { activeDb } from "@/lib/db";
-import { applyLivePrices, dayMoveLabel } from "@/lib/finance";
+import { dayMoveLabel } from "@/lib/finance";
 import { inr, inrDelta, pctDelta, timeLabel, todayIst } from "@/lib/format";
-import { lastFetchedAt, readPriceCache } from "@/lib/prices";
+import { lastFetchedAt } from "@/lib/prices";
 import { getActiveProfile } from "@/lib/profiles";
-import { getPortfolio, listHoldings } from "@/lib/queries";
+import { getLivePortfolio, getPortfolio, listHoldings } from "@/lib/queries";
 
 /**
  * Every page that shows portfolio data. A locked profile gets the PIN screen instead;
@@ -36,11 +35,7 @@ export default async function GatedLayout({ children }: { children: ReactNode })
   }
   let strip: ReactNode = null;
   if (p.latestMonth) {
-    const db = await activeDb();
-    const cache = await readPriceCache(db);
-    const linkedIds = new Set(holdings.filter((h) => h.priceSource).map((h) => h.id));
-    const live = applyLivePrices(p, cache, linkedIds);
-    const total = live.covered > 0 ? live.total : p.totalValue;
+    const { cache, live, totalNow: total } = await getLivePortfolio();
     const fetchedAt = lastFetchedAt(cache);
     strip = (
       <ContextStrip

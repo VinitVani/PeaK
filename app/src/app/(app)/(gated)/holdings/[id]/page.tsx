@@ -7,12 +7,11 @@ import { CountUp, Reveal } from "@/components/motion";
 import { Badge, Delta, Figure, FigureRow, PageHeader, Section, Td, Th } from "@/components/ui";
 import { readHoldingDaily, readHoldingPeaks } from "@/lib/daily";
 import { pageConn } from "@/lib/db";
-import { applyLivePrices, holdingRollingXirr, type EntryRow } from "@/lib/finance";
+import { holdingRollingXirr, type EntryRow } from "@/lib/finance";
 import { dateShort, inr, inrDelta, inrPrecise, monthLabel, ordinal, pct, pctDelta } from "@/lib/format";
 import { readLookThrough } from "@/lib/fund-portfolios";
 import { EXPOSURE_KIND_LABELS, type LookHolding } from "@/lib/lookthrough";
-import { readPriceCache } from "@/lib/prices";
-import { getHolding, getHoldingEntries, getPortfolio, listHoldings } from "@/lib/queries";
+import { getHolding, getHoldingEntries, getLivePortfolio, getPortfolio, listHoldings } from "@/lib/queries";
 import { ASSET_CLASS_LABELS, HOLDING_TYPE_LABELS, type AssetClass, type HoldingType } from "@/lib/types";
 
 export async function generateMetadata({ params }: PageProps<"/holdings/[id]">): Promise<Metadata> {
@@ -52,10 +51,7 @@ export default async function HoldingDossierPage({ params }: PageProps<"/holding
   const [p, entries, holdingsAll] = await Promise.all([getPortfolio(), getHoldingEntries(holdingId), listHoldings(true)]);
   const summary = p.holdings.find((h) => h.id === holdingId);
 
-  // Same valuation as Overview: live prices overlaid on the latest monthly values.
-  const linkedIds = new Set(holdingsAll.filter((h) => h.priceSource).map((h) => h.id));
-  const cache = await readPriceCache(db);
-  const live = applyLivePrices(p, cache, linkedIds);
+  const { live } = await getLivePortfolio();
   const lv = holding.priceSource ? live.byHolding.get(holdingId) : undefined;
 
   const daily = readHoldingDaily(db, holdingId);

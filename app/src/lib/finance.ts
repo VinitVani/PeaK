@@ -155,6 +155,13 @@ export type Portfolio = {
   monthChangePct: number | null;
   monthContribution: number | null;
   monthMarketGain: number | null;
+  /** Market movement over the latest month as a percent of the month before: new money excluded. */
+  monthMarketPct: number | null;
+  /**
+   * Where the XIRR figures come from. "transactions": the engine, from every transaction
+   * date. "month-ends": estimated here from monthly values, used while the engine is off.
+   */
+  returnsSource: "transactions" | "month-ends";
 };
 
 export type LiveHolding = {
@@ -469,6 +476,8 @@ export function buildPortfolio(holdings: HoldingMeta[], entries: EntryRow[], { s
     monthChangePct: prev && prev.value > 0 ? ((totalValue - prev.value) / prev.value) * 100 : null,
     monthContribution: latest?.contribution ?? null,
     monthMarketGain: latest?.marketGain ?? null,
+    monthMarketPct: prev && prev.value > 0 && latest && latest.marketGain !== null ? (latest.marketGain / prev.value) * 100 : null,
+    returnsSource: "month-ends",
   };
 }
 

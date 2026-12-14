@@ -15,7 +15,7 @@
 import { and, eq, notInArray } from "drizzle-orm";
 import type { Db } from "./db";
 import { holdings, snapshotEntries, snapshots } from "./db/schema";
-import type { GrowwFund, GrowwMonth, GrowwMonthly } from "./engine";
+import { baseSymbol, type GrowwFund, type GrowwMonth, type GrowwMonthly } from "./engine";
 import type { AssetClass } from "./types";
 
 /** Older syncs labelled months that held Groww funds only; kept so those labels are still understood. */
@@ -35,8 +35,6 @@ const CLASS_MAP: Record<string, AssetClass> = {
 export const appAssetClass = (engineClass: string): AssetClass => CLASS_MAP[engineClass] ?? "other";
 
 type HoldingRow = typeof holdings.$inferSelect;
-
-const baseSymbol = (s: string) => s.replace(/\.(NS|BO)$/i, "").toUpperCase();
 
 /** The holding a Groww fund or stock corresponds to, if any. */
 function matches(h: HoldingRow, f: GrowwFund): boolean {
