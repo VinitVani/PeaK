@@ -54,9 +54,9 @@ export function buildAlerts(i: AlertInputs): Alert[] {
   if (i.latestMonth && i.latestMonth < thisMonth) {
     const prevMonth = addDaysIso(`${thisMonth}-01`, -1).slice(0, 7);
     if (i.latestMonth < prevMonth) {
-      warn.push({ tone: "warn", title: "Sync from Groww", body: `Your figures run to ${monthLabel(i.latestMonth)}. Download fresh Groww reports and sync so history and XIRR stay accurate.`, href: "/portfolio?sync=preview#groww-sync" });
+      warn.push({ tone: "warn", title: "Sync from Groww", body: `Your figures run to ${monthLabel(i.latestMonth)}. Download fresh Groww reports and sync so history and XIRR stay accurate.`, href: "/portfolio#groww-sync" });
     } else if (dayOfMonth >= 25) {
-      neutral.push({ tone: "neutral", title: "Month-end sync coming up", body: `Download fresh Groww reports near month end and sync to record ${monthLabel(thisMonth)}.`, href: "/portfolio?sync=preview#groww-sync" });
+      neutral.push({ tone: "neutral", title: "Month-end sync coming up", body: `Download fresh Groww reports near month end and sync to record ${monthLabel(thisMonth)}.`, href: "/portfolio#groww-sync" });
     }
   }
 

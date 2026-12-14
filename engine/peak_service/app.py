@@ -10,8 +10,12 @@ It wraps the engine; it never reimplements it. Every number comes from
 
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import os
+import re
+import tempfile
 import threading
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
@@ -33,6 +37,100 @@ GROWW_CODES_FILE = "scheme_codes.json"
 
 class EngineError(Exception):
     """A problem the user can act on, reported as a 503 with a plain message."""
+
+
+class UploadError(Exception):
+    """An uploaded report was refused. Reported as a 422; nothing on disk changed."""
+
+
+#: The three Groww reports, by the name Groww gives each download.
+REPORT_KINDS = {
+    groww.STATEMENT_PREFIX: "Mutual Funds order history",
+    groww_stocks.ORDERS_PREFIX: "Stocks order history",
+    groww_stocks.HOLDINGS_PREFIX: "Stocks holdings statement",
+}
+#: A browser adds " (1)" to a second download of the same file; that is still the report.
+_REPORT_NAME = re.compile(r"^([A-Za-z0-9_\-]+?)(?: ?\(\d+\))?\.xlsx$")
+MAX_REPORT_BYTES = 5_000_000
+#: Where replaced reports are kept, so an upload never destroys the only copy.
+PREVIOUS_DIR = "previous"
+
+
+def _check_report(path: Path, prefix: str) -> None:
+    """Parse one report the way the loader will, so a wrong file is named before anything moves."""
+    if prefix == groww.STATEMENT_PREFIX:
+        groww.parse_order_history(path)
+    elif prefix == groww_stocks.ORDERS_PREFIX:
+        groww_stocks.parse_orders(path)
+    else:
+        groww_stocks.parse_holdings(path)
+
+
+def install_reports(groww_dir: Path, files: list[tuple[str, bytes]], try_load: Any) -> Any:
+    """Replace Groww reports with uploaded ones, all or nothing.
+
+    Each file is checked on its own first. The new files then take the place of
+    the old ones and `try_load` reads the whole set: stock orders must still
+    reconcile with the holdings statement. If that fails, the new files are
+    removed and the old ones put back exactly as they were. On success the
+    replaced files move to `previous/`. Returns whatever `try_load` returns.
+    """
+    if not files:
+        raise UploadError("No files were uploaded.")
+    staged: list[tuple[str, str, bytes]] = []  # (prefix, file name, content)
+    for raw_name, data in files:
+        match = _REPORT_NAME.match(Path(raw_name).name)
+        prefix = next((p for p in REPORT_KINDS if match and match.group(1).startswith(p)), None)
+        if prefix is None:
+            raise UploadError(
+                f"{Path(raw_name).name!r} is not a Groww report this app reads. Upload the files as Groww "
+                "names them: " + ", ".join(f"{p}_….xlsx" for p in REPORT_KINDS) + "."
+            )
+        label = REPORT_KINDS[prefix]
+        if any(p == prefix for p, _, _ in staged):
+            raise UploadError(f"Two files were uploaded for the {label}. Upload one of each.")
+        if len(data) > MAX_REPORT_BYTES:
+            raise UploadError(f"The {label} file is larger than {MAX_REPORT_BYTES // 1_000_000} MB.")
+        staged.append((prefix, f"{match.group(1)}.xlsx", data))
+
+    with tempfile.TemporaryDirectory() as tmp:
+        for prefix, name, data in staged:
+            path = Path(tmp) / name
+            path.write_bytes(data)
+            try:
+                _check_report(path, prefix)
+            except groww.GrowwFormatError as exc:
+                raise UploadError(f"{REPORT_KINDS[prefix]}: {exc}") from exc
+            except Exception as exc:  # noqa: BLE001 - not a spreadsheet at all
+                raise UploadError(
+                    f"{REPORT_KINDS[prefix]}: this is not an Excel file from Groww's Reports page."
+                ) from exc
+
+    groww_dir.mkdir(parents=True, exist_ok=True)
+    parked: list[tuple[Path, Path]] = []  # (where it was, where it waits)
+    written: list[Path] = []
+    try:
+        for prefix, name, data in staged:
+            for old in groww_dir.glob(f"{prefix}*.xlsx"):
+                waiting = groww_dir / f".{old.name}.replaced"
+                old.rename(waiting)
+                parked.append((old, waiting))
+            dest = groww_dir / name
+            dest.write_bytes(data)
+            written.append(dest)
+        loaded = try_load()
+    except Exception:
+        for path in written:
+            path.unlink(missing_ok=True)
+        for old, waiting in parked:
+            waiting.rename(old)
+        raise
+    if parked:
+        previous = groww_dir / PREVIOUS_DIR
+        previous.mkdir(exist_ok=True)
+        for old, waiting in parked:
+            waiting.replace(previous / old.name)
+    return loaded
 
 
 class JSON(JSONResponse):
@@ -152,6 +250,15 @@ class Reload(BaseModel):
     source: str | None = None
 
 
+class ReportFile(BaseModel):
+    name: str
+    content_b64: str
+
+
+class Upload(BaseModel):
+    files: list[ReportFile]
+
+
 def create_app(
     source: str | None = None,
     holdings_dir: Path | None = None,
@@ -216,11 +323,21 @@ def create_app(
         if host not in LOOPBACK_HOSTS:
             return JSON({"error": "The engine only answers requests addressed to localhost."},
                         status_code=403)
+        # The dashboard calls from its own server, which sends no Origin. A request
+        # that carries one comes from a web page in a browser, and no page may
+        # change what the engine holds.
+        if request.method != "GET" and request.headers.get("origin"):
+            return JSON({"error": "The engine does not accept requests from web pages."},
+                        status_code=403)
         return await call_next(request)
 
     @app.exception_handler(EngineError)
     async def engine_error(_request: Request, exc: EngineError) -> Response:
         return JSON({"error": str(exc)}, status_code=503)
+
+    @app.exception_handler(UploadError)
+    async def upload_error(_request: Request, exc: UploadError) -> Response:
+        return JSON({"error": str(exc)}, status_code=422)
 
     @app.get("/health")
     def health() -> JSON:
@@ -341,6 +458,32 @@ def create_app(
                 "excludes_value_inr": analytics.inr(excluded),
             },
             "holdings": rows,
+        })
+
+    @app.post("/groww/reports")
+    def upload_reports(body: Upload) -> JSON:
+        """Take new Groww reports from the dashboard and switch to them, all or nothing."""
+        try:
+            files = [(f.name, base64.b64decode(f.content_b64, validate=True)) for f in body.files]
+        except (binascii.Error, ValueError) as exc:
+            raise UploadError("A file did not arrive intact. Try the upload again.") from exc
+
+        def try_load() -> Loaded:
+            try:
+                return load("groww", sources)
+            except EngineError as exc:
+                # The files are the cause, so this is the uploader's to fix, not a service fault.
+                raise UploadError(str(exc)) from exc
+
+        with lock:
+            fresh = install_reports(sources.groww_dir, files, try_load)
+            state["loaded"] = fresh
+        return JSON({
+            "status": "ok",
+            "source": fresh.source,
+            "holdings": len(fresh.portfolio.holdings),
+            "reports": fresh.portfolio.sources,
+            "loaded_at": fresh.loaded_at,
         })
 
     @app.post("/reload")

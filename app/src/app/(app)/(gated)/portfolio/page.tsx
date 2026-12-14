@@ -11,7 +11,7 @@ import { dayMoveLabel, type HoldingSummary, type LiveView, type Portfolio } from
 import { currentMonth, dateShort, inr, inrDelta, inrPrecise, monthLabel, pct, pctDelta, timeLabel } from "@/lib/format";
 import { buildInsights, type Insight } from "@/lib/insights";
 import { lastFetchedAt } from "@/lib/prices";
-import { SOURCE_LABELS, engineHealth } from "@/lib/engine";
+import { engineHealth } from "@/lib/engine";
 import { getLivePortfolio, getPortfolio, getSettings, listHoldings } from "@/lib/queries";
 import { ASSET_CLASSES, ASSET_CLASS_LABELS, HOLDING_TYPE_LABELS, type AssetClass } from "@/lib/types";
 
@@ -20,6 +20,7 @@ export const metadata: Metadata = { title: "Holdings" };
 const SYNC_ERRORS: Record<string, string> = {
   demo: "Groww funds can't be synced into a demo profile. Switch to your own profile first.",
   engine: "The analytics engine didn't answer, so nothing was synced.",
+  upload: "Those reports were not used, and nothing changed.",
   failed: "The sync couldn't be written, so nothing changed.",
 };
 
@@ -28,9 +29,6 @@ function syncUnavailableReason(isDemo: boolean, engine: Awaited<ReturnType<typeo
   if (isDemo) return "This is a demo profile, so there's nothing to sync. Switch to your own profile to sync your Groww reports.";
   if (!engine) return null;
   if (!engine.ok) return `The sync needs the analytics engine. ${engine.reason}`;
-  if (engine.data.source !== "groww") {
-    return `The analytics engine is reading ${SOURCE_LABELS[engine.data.source]}, not your Groww reports. Put the three Groww reports in the engine's Groww folder (engine/data/groww) and restart it with npm run engine.`;
-  }
   return null;
 }
 
@@ -85,7 +83,7 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
   const conn = await pageConn();
   if (!conn) return null;
   const { db, profile } = conn;
-  const { sync, synced, sync_error, sync_reason } = await searchParams;
+  const { sync, synced, sync_error, sync_reason, uploaded } = await searchParams;
   const syncError =
     typeof sync_error === "string" && SYNC_ERRORS[sync_error]
       ? `${SYNC_ERRORS[sync_error]}${typeof sync_reason === "string" && sync_reason ? ` ${sync_reason}` : ""}`
@@ -100,7 +98,7 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
       {unavailable ? (
         <GrowwSyncUnavailable reason={unavailable} />
       ) : (
-        <GrowwSyncSection db={db} profileId={profile.id} preview={sync === "preview"} />
+        <GrowwSyncSection db={db} profileId={profile.id} preview={sync === "preview"} loaded={engine?.ok === true && engine.data.source === "groww"} />
       )}
     </div>
   );
@@ -118,7 +116,7 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
           <Empty
             icon={<IconBriefcase size={22} />}
             title="Start with your Groww reports"
-            body="Download your mutual fund order history and both stock reports from Groww's Reports page, put them in the engine's Groww folder (engine/data/groww), and start the engine with npm run engine. The sync then appears here."
+            body="Start the analytics engine with npm run engine. You can then upload your Groww reports here."
           />
         )}
         {syncBlock}
@@ -207,7 +205,7 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
         action={
           <>
             {live.linked > 0 && <RefreshPrices profileId={profile.id} lastAttemptAt={lastAttempt} />}
-            <LinkButton href="/portfolio?sync=preview#groww-sync" variant={isStale ? "primary" : "secondary"}>
+            <LinkButton href="/portfolio#groww-sync" variant={isStale ? "primary" : "secondary"}>
               Sync from Groww <IconArrowRight />
             </LinkButton>
           </>
@@ -255,6 +253,11 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
         }
       />
 
+      {typeof uploaded === "string" && !syncError && (
+        <p role="status" className="mb-6 inline-flex items-center gap-2 text-[13px] font-medium text-good bg-good-bg px-3 py-2 rounded-lg">
+          <IconCheck /> Reports uploaded and checked. Review the changes below, then apply the sync.
+        </p>
+      )}
       {typeof synced === "string" && (
         <p role="status" className="mb-6 inline-flex items-center gap-2 text-[13px] font-medium text-good bg-good-bg px-3 py-2 rounded-lg">
           <IconCheck /> Groww sync done: {synced} month{synced === "1" ? "" : "s"} written. Every page now includes these figures.

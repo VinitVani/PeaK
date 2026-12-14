@@ -141,7 +141,7 @@ export function CommandPalette({ holdings, profileId }: { holdings: PaletteHoldi
       label: "Sync from Groww",
       keywords: "groww sync import update reports",
       hint: "↵",
-      href: "/portfolio?sync=preview#groww-sync",
+      href: "/portfolio#groww-sync",
     });
     items.push({ id: "action:prices", group: "Actions", label: "Update prices now", keywords: "refresh fetch nav live", hint: busy ? "fetching…" : "run", action: "prices" });
 

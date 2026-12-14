@@ -36,7 +36,7 @@ export default async function PlanPage() {
           title="Nothing to plan yet"
           body="Sync your Groww reports first — rebalancing, the index test, the goal line and the tax lens all start from what you own."
           action={
-            <LinkButton href="/portfolio?sync=preview#groww-sync">
+            <LinkButton href="/portfolio#groww-sync">
               Sync from Groww <IconArrowRight />
             </LinkButton>
           }

@@ -26,9 +26,14 @@ To look around before using your own data, tick "Demo profile" when creating a p
 
 1. On Groww's Reports page, download as Excel: the Mutual Funds order history, the Stocks
    order history and the Stocks holdings statement. Choose a start date before your first
-   investment.
-2. Put the three files in `../engine/data/groww/`.
-3. On **Holdings**, press **Sync from Groww**, read the preview, then **Apply sync**.
+   investment, and keep the file names Groww gives them.
+2. On **Holdings**, under **Sync from Groww**, choose the files and press **Upload and
+   preview**. This can take a minute while prices are fetched.
+3. Read the preview, then **Apply sync**.
+
+The upload is checked before it replaces anything: each file must be the report its name
+says, and the stock orders must add up to the holdings statement. If a check fails you are
+told why and nothing changes. No restart is needed.
 
 The sync makes the profile an exact copy of the reports: it adds what is new, archives
 what you have sold, removes anything that does not come from Groww, and rewrites every

@@ -70,9 +70,9 @@ npm run dev         # terminal 2: dashboard on http://localhost:3000
 
 **Your data:** from Groww's Reports page, download as Excel the Mutual Funds
 order history, the Stocks order history and the Stocks holdings statement, and
-put them in `engine/data/groww/`. The engine picks them up automatically;
-without them, it uses a synthetic demo portfolio. After buying or selling,
-download fresh reports and press Sync from Groww on Holdings. Settings →
+upload them under Sync from Groww on the Holdings page. Until then the engine
+uses a synthetic demo portfolio. After buying or selling, download fresh
+reports and upload them the same way. Settings →
 Analytics engine shows which one it is reading. Endpoints are listed in
 [`engine/README.md`](engine/README.md).
 

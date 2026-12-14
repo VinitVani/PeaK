@@ -97,6 +97,26 @@ export function engineGrowwMonthly(timeoutMs = 180_000) {
   return request<GrowwMonthly>("/groww/monthly", {}, timeoutMs);
 }
 
+export type ReportUpload = { name: string; content_b64: string };
+
+/**
+ * Hands new Groww reports to the engine. It checks each file, checks that the set still
+ * reconciles, and only then switches to them; on any failure it keeps what it had and says
+ * why. Slow when prices have to be fetched, so the ceiling is generous.
+ */
+export function engineUploadReports(files: ReportUpload[], timeoutMs = 240_000) {
+  return request<{ status: "ok"; source: EngineSource; holdings: number; reports: string[] }>(
+    "/groww/reports",
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ files }) },
+    timeoutMs,
+  );
+}
+
+/** Forget cached returns, so pages show the new figures straight after an upload or sync. */
+export function clearEngineCache() {
+  returnsCache = null;
+}
+
 // ---------- Returns ----------
 
 type EngineReturns = {

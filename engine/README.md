@@ -37,9 +37,11 @@ python3 -m venv .venv
 ./.venv/bin/python -m pytest -q         # offline, a few seconds
 ```
 
-Put the three Groww reports (Mutual Funds order history, Stocks order history,
-Stocks holdings statement, downloaded as Excel from Groww's Reports page) in
-`data/groww/`. Without them the engine serves a synthetic demo portfolio.
+The engine reads three Groww reports (Mutual Funds order history, Stocks order
+history, Stocks holdings statement, downloaded as Excel from Groww's Reports
+page). Upload them on the dashboard's Holdings page; they are kept in
+`data/groww/`, and a report that is replaced moves to `data/groww/previous/`.
+Without any, the engine serves a synthetic demo portfolio.
 
 Loading takes about half a minute while prices download. `/health` answers
 straight away with a "loading" message during that time.
@@ -53,6 +55,7 @@ straight away with a "loading" message during that time.
 | `GET /returns` | XIRR for every holding and for the portfolio |
 | `GET /groww/monthly` | Units, cost, price and value at every month end, for the dashboard's sync |
 | `GET /tools`, `POST /tools/{name}` | The analysis tools |
+| `POST /groww/reports` | Takes new reports, checks them and switches to them, all or nothing |
 | `POST /reload` | Re-read the reports |
 
 ## Rules

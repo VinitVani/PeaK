@@ -437,3 +437,138 @@ def test_returns_cover_funds_stocks_and_the_whole_portfolio(dirs):
 
 def test_returns_never_leak_a_pan(client):
     assert not PAN.search(client.get("/returns").text)
+
+
+# --- Uploading reports -------------------------------------------------------------
+
+import base64  # noqa: E402
+
+
+def _b64(path) -> str:
+    return base64.b64encode(path.read_bytes()).decode()
+
+
+def _report(tmp_path, name, writer, **kwargs):
+    path = tmp_path / "downloads" / name
+    path.parent.mkdir(exist_ok=True)
+    writer(path, **kwargs)
+    return {"name": name, "content_b64": _b64(path)}
+
+
+@pytest.fixture
+def uploader(dirs):
+    """An engine with no Groww reports yet: it starts on the demo."""
+    holdings, groww_dir = dirs
+    network = fake_network([])
+    network.update(splits=gs.fake_splits, ticker_for_isin=gs.fake_ticker, equity_history=gs.fake_history)
+    app = create_app(holdings_dir=holdings, groww_dir=groww_dir, **network)
+    return TestClient(app, base_url="http://127.0.0.1"), groww_dir
+
+
+def test_uploading_reports_switches_the_engine_to_them(uploader, tmp_path):
+    client, groww_dir = uploader
+    assert client.get("/health").json()["source"] == "demo"
+
+    r = client.post("/groww/reports", json={"files": [
+        _report(tmp_path, FILENAME, write_groww_xlsx),
+        _report(tmp_path, gs.ORDERS_FILE, gs.write_orders),
+        _report(tmp_path, gs.HOLDINGS_FILE, gs.write_holdings),
+    ]})
+    assert r.status_code == 200, r.text
+    assert r.json()["source"] == "groww" and r.json()["holdings"] == 3 + 5
+    assert client.get("/health").json()["source"] == "groww"          # no restart needed
+    assert client.get("/groww/monthly").status_code == 200
+    assert {p.name for p in groww_dir.glob("*.xlsx")} == {FILENAME, gs.ORDERS_FILE, gs.HOLDINGS_FILE}
+
+
+def test_one_report_can_be_uploaded_on_its_own(uploader, tmp_path):
+    client, _ = uploader
+    r = client.post("/groww/reports", json={"files": [_report(tmp_path, FILENAME, write_groww_xlsx)]})
+    assert r.status_code == 200 and r.json()["holdings"] == 3
+
+
+def test_a_newer_report_replaces_the_old_one_which_is_kept(uploader, tmp_path):
+    client, groww_dir = uploader
+    client.post("/groww/reports", json={"files": [_report(tmp_path, FILENAME, write_groww_xlsx)]})
+    newer = "Mutual_Funds_Order_History_01-04-2024_31-12-2026.xlsx"
+    r = client.post("/groww/reports", json={"files": [_report(tmp_path, newer, write_groww_xlsx)]})
+    assert r.status_code == 200
+    assert [p.name for p in groww_dir.glob("*.xlsx")] == [newer]
+    assert (groww_dir / "previous" / FILENAME).exists()
+
+
+def test_a_second_download_of_the_same_file_keeps_groww_s_name(uploader, tmp_path):
+    client, groww_dir = uploader
+    file = _report(tmp_path, FILENAME, write_groww_xlsx)
+    file["name"] = FILENAME.replace(".xlsx", " (1).xlsx")
+    assert client.post("/groww/reports", json={"files": [file]}).status_code == 200
+    assert [p.name for p in groww_dir.glob("*.xlsx")] == [FILENAME]
+
+
+def test_a_file_that_is_not_a_groww_report_is_refused_by_name(uploader, tmp_path):
+    client, groww_dir = uploader
+    file = _report(tmp_path, "my_portfolio.xlsx", write_groww_xlsx)
+    r = client.post("/groww/reports", json={"files": [file]})
+    assert r.status_code == 422 and "not a Groww report" in r.json()["error"]
+    assert not list(groww_dir.glob("*.xlsx"))
+
+
+def test_a_path_in_the_file_name_cannot_escape_the_reports_folder(uploader, tmp_path):
+    client, groww_dir = uploader
+    file = _report(tmp_path, FILENAME, write_groww_xlsx)
+    file["name"] = "../../" + FILENAME
+    assert client.post("/groww/reports", json={"files": [file]}).status_code == 200
+    assert (groww_dir / FILENAME).exists() and not (groww_dir.parent.parent / FILENAME).exists()
+
+
+def test_a_report_with_the_wrong_contents_is_refused_and_nothing_changes(uploader, tmp_path):
+    client, groww_dir = uploader
+    client.post("/groww/reports", json={"files": [_report(tmp_path, FILENAME, write_groww_xlsx)]})
+    before = client.get("/health").json()["loaded_at"]
+
+    bad = _report(tmp_path, "Mutual_Funds_Order_History_01-04-2024_31-12-2026.xlsx", write_groww_xlsx,
+                  header=("A", "B", "C", "D", "E", "F"))
+    r = client.post("/groww/reports", json={"files": [bad]})
+    assert r.status_code == 422 and "Mutual Funds order history" in r.json()["error"]
+    assert [p.name for p in groww_dir.glob("*.xlsx")] == [FILENAME]
+    assert client.get("/health").json()["loaded_at"] == before
+
+    junk = {"name": FILENAME, "content_b64": base64.b64encode(b"not a spreadsheet").decode()}
+    r = client.post("/groww/reports", json={"files": [junk]})
+    assert r.status_code == 422 and "not an Excel file" in r.json()["error"]
+
+
+def test_reports_that_do_not_reconcile_are_rolled_back(uploader, tmp_path):
+    """Each file is fine on its own, but the orders no longer add up to the holdings."""
+    client, groww_dir = uploader
+    good = [_report(tmp_path, FILENAME, write_groww_xlsx),
+            _report(tmp_path, gs.ORDERS_FILE, gs.write_orders),
+            _report(tmp_path, gs.HOLDINGS_FILE, gs.write_holdings)]
+    assert client.post("/groww/reports", json={"files": good}).status_code == 200
+    kept = {p.name: p.read_bytes() for p in groww_dir.glob("*.xlsx")}
+
+    short = _report(tmp_path, "Stocks_Order_History_0000000000_01-04-2024_31-12-2026.xlsx",
+                    gs.write_orders, rows=gs.ORDERS[:1])
+    r = client.post("/groww/reports", json={"files": [short]})
+    assert r.status_code == 422 and "reconcile" in r.json()["error"]
+    assert {p.name: p.read_bytes() for p in groww_dir.glob("*.xlsx")} == kept      # exactly as it was
+    assert not list(groww_dir.glob(".*.replaced"))
+    assert client.get("/health").json()["holdings"] == 3 + 5
+
+
+def test_two_files_for_one_report_are_refused(uploader, tmp_path):
+    client, _ = uploader
+    a = _report(tmp_path, FILENAME, write_groww_xlsx)
+    b = _report(tmp_path, "Mutual_Funds_Order_History_01-04-2024_31-12-2026.xlsx", write_groww_xlsx)
+    r = client.post("/groww/reports", json={"files": [a, b]})
+    assert r.status_code == 422 and "one of each" in r.json()["error"]
+
+
+def test_a_web_page_cannot_upload_or_reload(uploader, tmp_path):
+    """A page in the browser could reach 127.0.0.1; it must not be able to change the data."""
+    client, groww_dir = uploader
+    evil = {"origin": "https://example.com"}
+    r = client.post("/groww/reports", json={"files": [_report(tmp_path, FILENAME, write_groww_xlsx)]}, headers=evil)
+    assert r.status_code == 403 and not list(groww_dir.glob("*.xlsx"))
+    assert client.post("/reload", json={}, headers=evil).status_code == 403
+    assert client.get("/health", headers=evil).status_code == 200                 # reading is unchanged

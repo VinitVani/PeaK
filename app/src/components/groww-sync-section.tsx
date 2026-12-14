@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { GrowwUploadForm } from "@/components/groww-upload-form";
 import { IconAlert } from "@/components/icons";
 import { Button, LinkButton, Section } from "@/components/ui";
 import { syncGrowwAction } from "@/lib/actions";
@@ -19,14 +21,31 @@ export function GrowwSyncUnavailable({ reason }: { reason: string }) {
 }
 
 /** Preview-then-apply sync of the engine's Groww data into this profile. */
-export async function GrowwSyncSection({ db, profileId, preview }: { db: Db; profileId: string; preview: boolean }) {
-  if (!preview) {
+export async function GrowwSyncSection({ db, profileId, preview, loaded }: { db: Db; profileId: string; preview: boolean; loaded: boolean }) {
+  if (!preview || !loaded) {
     return (
-      <Section label="Groww" title="Sync from Groww" action={<LinkButton href="/portfolio?sync=preview#groww-sync" variant="secondary">Prepare sync</LinkButton>}>
-        <p className="text-[13px] text-ink-2 max-w-2xl">
-          Updates every holding and month from your latest Groww reports. Download fresh reports after you buy or sell, put them in the engine&apos;s
-          Groww folder, then sync. You&apos;ll see exactly what changes before anything is written.
-        </p>
+      <Section label="Groww" title="Sync from Groww">
+        <div className="space-y-5 text-[13px] text-ink-2 max-w-2xl">
+          <p>
+            After you buy or sell, download fresh reports from Groww&apos;s Reports page as Excel and upload them here: the{" "}
+            <span className="text-ink">Mutual Funds order history</span>, the <span className="text-ink">Stocks order history</span> and the{" "}
+            <span className="text-ink">Stocks holdings statement</span>. Choose a start date before your first investment, and keep the file
+            names Groww gives them.
+          </p>
+          <GrowwUploadForm profileId={profileId} />
+          <p className="text-muted">
+            The files are checked before they replace anything, and you see exactly what would change before anything is written to this
+            profile.{" "}
+            {loaded && (
+              <>
+                No new reports?{" "}
+                <Link href="/portfolio?sync=preview#groww-sync" className="font-medium text-accent hover:underline rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+                  Preview a sync from the reports already loaded
+                </Link>
+              </>
+            )}
+          </p>
+        </div>
       </Section>
     );
   }

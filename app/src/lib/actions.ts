@@ -29,7 +29,7 @@ import {
 import { backfillHistory, captureToday } from "./daily";
 import { actionConn, closeDb, dbForProfile } from "./db";
 import { seedDemo } from "./db/seed-demo.mjs";
-import { engineGrowwMonthly } from "./engine";
+import { clearEngineCache, engineGrowwMonthly, engineUploadReports } from "./engine";
 import { applySync } from "./groww-sync";
 import { DEFAULT_OLLAMA_URL } from "./ollama";
 import { generateReview } from "./review";
@@ -155,11 +155,37 @@ export async function sendTestDigest(fd: FormData) {
 // ---------- Daily ----------
 
 /** The page to show when a sync fails, carrying the reason so the user sees what went wrong. */
-const syncFailed = (kind: "engine" | "failed", reason: string) =>
-  `/portfolio?sync=preview&sync_error=${kind}&sync_reason=${encodeURIComponent(reason.slice(0, 300))}`;
+const syncFailed = (kind: "engine" | "failed" | "upload", reason: string, preview = true) =>
+  `/portfolio?${preview ? "sync=preview&" : ""}sync_error=${kind}&sync_reason=${encodeURIComponent(reason.slice(0, 400))}`;
 
 /** First line of an error only: database errors list the row values (amounts) on the lines after. */
 const errorLine = (e: unknown) => (e instanceof Error ? e.message : String(e)).split("\n")[0];
+
+const MAX_REPORT_BYTES = 5_000_000;
+
+/**
+ * Sends the chosen Groww report files to the engine. Nothing in this profile changes here:
+ * the engine checks the files and switches to them, then the sync preview shows what applying
+ * them would do.
+ */
+export async function uploadGrowwAction(fd: FormData) {
+  const { profile } = await actionConn(str(fd, "profileId"));
+  if (profile.isDemo) redirect("/portfolio?sync_error=demo");
+  const chosen = fd.getAll("reports").filter((f): f is File => f instanceof File && f.size > 0);
+  if (chosen.length === 0) redirect(syncFailed("upload", "No files were chosen.", false));
+  const tooBig = chosen.find((f) => f.size > MAX_REPORT_BYTES);
+  if (tooBig) redirect(syncFailed("upload", `${tooBig.name} is larger than 5 MB, which no Groww report should be.`, false));
+
+  const files = await Promise.all(chosen.map(async (f) => ({ name: f.name, content_b64: Buffer.from(await f.arrayBuffer()).toString("base64") })));
+  const res = await engineUploadReports(files);
+  if (!res.ok) {
+    console.error("[groww upload]", res.reason);
+    redirect(syncFailed("upload", res.reason, false));
+  }
+  clearEngineCache();
+  revalidateAll();
+  redirect(`/portfolio?sync=preview&uploaded=${chosen.length}#groww-sync`);
+}
 
 /**
  * Makes this profile's holdings and monthly history match the engine's Groww data.
@@ -188,6 +214,7 @@ export async function syncGrowwAction(fd: FormData) {
     // Prices refresh again on the next scheduled run or the Refresh prices button.
   }
   await captureToday(db);
+  clearEngineCache();
   revalidateAll();
   redirect(`/portfolio?synced=${result.monthsWritten}`);
 }

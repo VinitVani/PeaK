@@ -66,7 +66,7 @@ export default async function TodayPage() {
           title="Start with your Groww reports"
           body="Download your mutual fund order history and stock reports from Groww, put them in the engine's Groww folder, then sync. This page then becomes your daily briefing."
           action={
-            <LinkButton href="/portfolio?sync=preview#groww-sync">
+            <LinkButton href="/portfolio#groww-sync">
               Sync from Groww <IconArrowRight />
             </LinkButton>
           }
@@ -84,7 +84,7 @@ export default async function TodayPage() {
           title="Sync from Groww"
           body="Daily tracking starts once your Groww reports have been synced."
           action={
-            <LinkButton href="/portfolio?sync=preview#groww-sync">
+            <LinkButton href="/portfolio#groww-sync">
               Sync from Groww <IconArrowRight />
             </LinkButton>
           }
@@ -424,7 +424,7 @@ export default async function TodayPage() {
                   <span className="font-mono text-[11px] text-muted">{p.latestMonth < currentMonth() ? `figures run to ${monthLabel(p.latestMonth)}` : `up to date for ${monthLabel(p.latestMonth)}`}</span>
                 </span>
                 <Link
-                  href="/portfolio?sync=preview#groww-sync"
+                  href="/portfolio#groww-sync"
                   className="whitespace-nowrap rounded-sm text-[12.5px] font-medium text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
                   Sync
