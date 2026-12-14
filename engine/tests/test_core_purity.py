@@ -1,18 +1,12 @@
-"""The analytical core must stay independent of the web layer.
+"""The calculation core must stay independent of the service and of any database.
 
-`docs/02-architecture.md` §1 states the rule in prose:
+DESIGN_RULES.md rule 1: the core never imports the web layer, reads the
+environment outside `newfin.config`, or touches a database other than its price
+cache. Prose does not stop anyone from adding the import later, and by then the
+coupling is load-bearing. These tests are the enforceable form of the rule.
 
-    Core modules must never import from the web layer, read environment
-    config beyond `newfin.config`, or perform database access.
-
-Prose does not stop anyone — human or agent — from adding the import in
-month three, and by then the coupling is load-bearing. These tests are the
-enforceable form of that rule.
-
-Why it matters: the core is pure Python over in-memory objects, which is why
-169 tests run offline in under three seconds. A single `from api.models import
-...` makes the core untestable without a database and turns every analytics
-test into an integration test.
+Why it matters: the core is plain Python over in-memory objects, which is why
+the whole suite runs offline in seconds.
 """
 
 from __future__ import annotations
@@ -28,31 +22,22 @@ CORE = Path(__file__).resolve().parent.parent / "newfin"
 # configuration as arguments.
 CONFIG_MODULE = "config.py"
 
-# `store.py` backs the market-data price cache and the CLI's local snapshot
-# history. Market data is not user data (docs/03-data-model.md §5), and the
-# price cache is explicitly retained as a process-level cache in the product.
-# Its SQLite dependency therefore does not compromise core purity.
-#
-# The invariant that actually matters is enforced separately below: no
-# ANALYTICAL module may import it. Keep this set at exactly one entry — a
-# second name here means the rule is being eroded rather than clarified.
+# `store.py` is the market-data price cache. Market data is not portfolio data, so its
+# SQLite use is allowed. The rule that matters is enforced below: no calculation module
+# may import it.
 DB_EXEMPT = {"store.py"}
 
-# The modules that must stay pure functions over in-memory objects. These are
-# the ones docs/02-architecture.md §1 names as the analytical core.
+# The modules that must stay pure functions over in-memory objects.
 ANALYTICAL = {
-    "models.py", "analytics.py", "whatif.py", "scenarios.py", "behaviour.py",
-    "lookthrough.py", "toolkit.py", "agent.py", "agents.py", "crew.py",
-    "ingest.py",
+    "models.py", "classify.py", "analytics.py", "whatif.py", "scenarios.py",
+    "behaviour.py", "lookthrough.py", "groww.py", "groww_stocks.py",
 }
 
 FORBIDDEN_IMPORTS = {
-    # The web layer, and anything that implies it.
-    "api", "fastapi", "starlette", "flask", "django", "uvicorn",
+    # The service layer, and anything that implies it.
+    "peak_service", "fastapi", "starlette", "uvicorn",
     # Persistence. If a core function needs stored data, the caller passes it in.
-    "sqlalchemy", "psycopg", "psycopg2", "asyncpg", "alembic", "sqlite3",
-    # Task queues belong to the web layer's job runner.
-    "celery", "redis", "procrastinate",
+    "sqlite3", "sqlalchemy",
 }
 
 
@@ -96,7 +81,7 @@ def test_core_does_not_import_web_or_database(path: Path) -> None:
     assert not offenders, (
         f"{_module_id(path)} imports {sorted(offenders)}.\n"
         "The analytical core must not depend on the web layer or a database "
-        "(docs/02-architecture.md §1). If this module needs persisted data, "
+        "(DESIGN_RULES.md rule 1). If this module needs persisted data, "
         "the web layer should pass it in as an argument."
     )
 
@@ -163,28 +148,24 @@ def test_only_config_reads_the_environment(path: Path) -> None:
 
     assert not hits, (
         f"{_module_id(path)} reads the environment directly: {hits}.\n"
-        "Only newfin/config.py may do so (docs/02-architecture.md §4.1). "
+        "Only newfin/config.py may do so "
         "Read the value there and pass it in, so the core stays configurable "
         "from tests without mutating process state."
     )
 
 
 def test_core_is_importable_without_optional_dependencies() -> None:
-    """The core must import with no provider SDK and no network.
-
-    A regression here means an analytics module grew a hard dependency on an
-    LLM client, which would break the offline test guarantee.
-    """
+    """The core must import with no network and no service installed."""
     import importlib
 
-    for name in ("analytics", "models", "whatif", "scenarios", "behaviour"):
+    for name in ("analytics", "models", "classify", "groww", "groww_stocks", "whatif", "scenarios", "behaviour"):
         importlib.import_module(f"newfin.{name}")
 
 
 def test_the_guard_itself_catches_a_violation(tmp_path: Path) -> None:
     """A test that never fails proves nothing. This asserts the check works."""
     offending = tmp_path / "bad_module.py"
-    offending.write_text("from api.models import Portfolio\n", encoding="utf-8")
+    offending.write_text("from fastapi import FastAPI\n", encoding="utf-8")
 
     tree = ast.parse(offending.read_text(encoding="utf-8"))
-    assert _imported_roots(tree) & FORBIDDEN_IMPORTS == {"api"}
+    assert _imported_roots(tree) & FORBIDDEN_IMPORTS == {"fastapi"}

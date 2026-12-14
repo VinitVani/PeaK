@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from .ingest import classify
+from .classify import classify
 from .models import Holding, HoldingKind, Portfolio, Txn, TxnKind
 
 SOURCE = "groww"

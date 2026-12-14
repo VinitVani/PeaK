@@ -1,31 +1,21 @@
 [project]
 name = "peak-engine"
-version = "0.3.0"
-description = "Personal portfolio analytics and AI review for Indian investors"
+version = "0.4.0"
+description = "peAk analytics engine: Groww import, returns, tax and look-through for Indian investors"
 requires-python = ">=3.11"
 dependencies = [
-    "casparser>=1.3.0",
     "yfinance>=1.5.0",
     "requests>=2.32.0",
     "openpyxl>=3.1.0",
-    "click>=8.1.0",
-    "rich>=13.0.0",
-    "PyYAML>=6.0",
 ]
 
 [project.optional-dependencies]
-# At least one AI provider is needed for `newfin advise`.
-claude = ["anthropic>=0.40.0"]
-gemini = ["google-genai>=2.0.0"]
 # The local HTTP service the dashboard calls (peak_service). The core never imports it.
 service = ["fastapi>=0.115", "uvicorn[standard]>=0.32"]
-# reportlab is only needed to generate synthetic CAS fixtures for tests.
-dev = ["pytest>=8.0.0", "reportlab>=4.0.0", "httpx>=0.27"]
-all = ["anthropic>=0.40.0", "google-genai>=2.0.0", "fastapi>=0.115", "uvicorn[standard]>=0.32",
-       "pytest>=8.0.0", "reportlab>=4.0.0", "httpx>=0.27"]
+dev = ["pytest>=8.0.0", "httpx>=0.27"]
+all = ["fastapi>=0.115", "uvicorn[standard]>=0.32", "pytest>=8.0.0", "httpx>=0.27"]
 
 [project.scripts]
-newfin = "newfin.cli:main"
 peak-engine = "peak_service.__main__:main"
 
 [build-system]

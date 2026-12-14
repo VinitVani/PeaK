@@ -22,19 +22,17 @@ PAN = re.compile(r"\b[A-Z]{5}[0-9]{4}[A-Z]\b")
 
 @pytest.fixture
 def dirs(tmp_path):
-    cas = tmp_path / "cas"
     holdings = tmp_path / "holdings"
     groww_dir = tmp_path / "groww"          # empty: never the real data/groww
-    cas.mkdir()
     groww_dir.mkdir()
     synth_holdings.write_all(holdings)
-    return cas, holdings, groww_dir
+    return holdings, groww_dir
 
 
 @pytest.fixture
 def client(dirs):
-    cas, holdings, groww_dir = dirs
-    app = create_app(source="demo", cas_dir=cas, holdings_dir=holdings, groww_dir=groww_dir)
+    holdings, groww_dir = dirs
+    app = create_app(source="demo", holdings_dir=holdings, groww_dir=groww_dir)
     return TestClient(app, base_url="http://127.0.0.1:8765")
 
 
@@ -60,7 +58,7 @@ def test_report_is_identical_to_the_engine(client, dirs):
     assert r.status_code == 200
     body = r.json()
     assert body["source"] == "demo"
-    assert body["report"] == _expected_report(dirs[1])
+    assert body["report"] == _expected_report(dirs[0])
     assert "look_through" in body["report"]
 
 
@@ -84,7 +82,7 @@ def test_tools_lists_every_engine_tool(client):
     ("missed_sip_audit", {}),
 ])
 def test_tool_result_is_identical_to_a_direct_call(client, dirs, name, arguments):
-    fund_holdings, _ = lookthrough.load_holdings_dir(dirs[1])
+    fund_holdings, _ = lookthrough.load_holdings_dir(dirs[0])
     ctx = toolkit.Context(portfolio=sample.build(), fund_holdings=fund_holdings)
     expected = json.loads(json.dumps(toolkit.call(ctx, name, arguments),
                                      ensure_ascii=False, default=str))
@@ -120,8 +118,8 @@ def test_arguments_must_be_an_object(client):
 @pytest.mark.parametrize("host", ["evil.example", "192.168.1.5:8765", "peak.local"])
 def test_requests_not_addressed_to_localhost_are_refused(dirs, host):
     """Blocks DNS rebinding: a web page cannot reach the engine by renaming it."""
-    cas, holdings, groww_dir = dirs
-    app = create_app(source="demo", cas_dir=cas, holdings_dir=holdings, groww_dir=groww_dir)
+    holdings, groww_dir = dirs
+    app = create_app(source="demo", holdings_dir=holdings, groww_dir=groww_dir)
     client = TestClient(app, base_url=f"http://{host}")
     r = client.get("/report")
     assert r.status_code == 403
@@ -129,8 +127,8 @@ def test_requests_not_addressed_to_localhost_are_refused(dirs, host):
 
 @pytest.mark.parametrize("host", ["localhost:8765", "127.0.0.1", "[::1]:8765"])
 def test_loopback_names_are_accepted(dirs, host):
-    cas, holdings, groww_dir = dirs
-    app = create_app(source="demo", cas_dir=cas, holdings_dir=holdings, groww_dir=groww_dir)
+    holdings, groww_dir = dirs
+    app = create_app(source="demo", holdings_dir=holdings, groww_dir=groww_dir)
     r = TestClient(app, base_url=f"http://{host}").get("/health")
     assert r.status_code == 200
 
@@ -144,19 +142,10 @@ def test_no_pan_in_any_response(client):
         assert not PAN.search(body)
 
 
-def test_cas_source_without_a_password_is_a_clear_503(dirs, monkeypatch):
-    monkeypatch.delenv("CAS_PASSWORD", raising=False)
-    cas, holdings, groww_dir = dirs
-    app = create_app(source="cas", cas_dir=cas, holdings_dir=holdings, groww_dir=groww_dir)
-    r = TestClient(app, base_url="http://127.0.0.1").get("/health")
-    assert r.status_code == 503
-    assert "CAS_PASSWORD" in r.json()["error"]
-
-
 def test_auto_source_falls_back_to_demo_without_statements(dirs, monkeypatch):
     monkeypatch.delenv("PEAK_ENGINE_SOURCE", raising=False)
-    cas, holdings, groww_dir = dirs
-    app = create_app(cas_dir=cas, holdings_dir=holdings, groww_dir=groww_dir)
+    holdings, groww_dir = dirs
+    app = create_app(holdings_dir=holdings, groww_dir=groww_dir)
     r = TestClient(app, base_url="http://127.0.0.1").get("/health")
     assert r.json()["source"] == "demo"
 
@@ -218,10 +207,10 @@ def fake_network(calls):
 
 @pytest.fixture
 def groww_app(dirs):
-    cas, holdings, groww_dir = dirs
+    holdings, groww_dir = dirs
     write_groww_xlsx(groww_dir / FILENAME)
     calls = []
-    app = create_app(cas_dir=cas, holdings_dir=holdings, groww_dir=groww_dir,
+    app = create_app(holdings_dir=holdings, groww_dir=groww_dir,
                      **fake_network(calls))
     return TestClient(app, base_url="http://127.0.0.1"), groww_dir, calls
 
@@ -254,9 +243,9 @@ def test_matched_codes_are_cached_and_reused(groww_app, dirs):
 
 
 def test_a_broken_groww_file_is_a_clear_503(dirs):
-    cas, holdings, groww_dir = dirs
+    holdings, groww_dir = dirs
     write_groww_xlsx(groww_dir / FILENAME, header=("A", "B", "C", "D", "E", "F"))
-    app = create_app(cas_dir=cas, holdings_dir=holdings, groww_dir=groww_dir,
+    app = create_app(holdings_dir=holdings, groww_dir=groww_dir,
                      **fake_network([]))
     r = TestClient(app, base_url="http://127.0.0.1").get("/health")
     assert r.status_code == 503
@@ -264,7 +253,7 @@ def test_a_broken_groww_file_is_a_clear_503(dirs):
 
 
 def test_failed_price_refresh_keeps_last_transaction_values(dirs):
-    cas, holdings, groww_dir = dirs
+    holdings, groww_dir = dirs
     write_groww_xlsx(groww_dir / FILENAME)
     network = fake_network([])
 
@@ -272,7 +261,7 @@ def test_failed_price_refresh_keeps_last_transaction_values(dirs):
         raise ConnectionError("no network")
 
     network["refresh"] = offline
-    app = create_app(cas_dir=cas, holdings_dir=holdings, groww_dir=groww_dir, **network)
+    app = create_app(holdings_dir=holdings, groww_dir=groww_dir, **network)
     report = TestClient(app, base_url="http://127.0.0.1").get("/report").json()["report"]
     assert any("could not be refreshed" in w for w in report["warnings"])
     assert any(w.startswith("Values use the NAV") for w in report["warnings"])
@@ -342,8 +331,8 @@ def _slow_load(monkeypatch):
 
 def test_health_answers_while_the_first_load_runs(dirs, monkeypatch):
     started, release = _slow_load(monkeypatch)
-    cas, holdings, groww_dir = dirs
-    app = create_app(source="demo", cas_dir=cas, holdings_dir=holdings, groww_dir=groww_dir)
+    holdings, groww_dir = dirs
+    app = create_app(source="demo", holdings_dir=holdings, groww_dir=groww_dir)
     client = TestClient(app, base_url="http://127.0.0.1")
 
     thread = app.state.preload()
@@ -388,13 +377,13 @@ import test_groww_stocks as gs  # noqa: E402
 
 
 def test_groww_stocks_join_the_mutual_funds(dirs):
-    cas, holdings, groww_dir = dirs
+    holdings, groww_dir = dirs
     write_groww_xlsx(groww_dir / FILENAME)
     gs.write_orders(groww_dir / gs.ORDERS_FILE)
     gs.write_holdings(groww_dir / gs.HOLDINGS_FILE)
     network = fake_network([])
     network.update(splits=gs.fake_splits, ticker_for_isin=gs.fake_ticker, equity_history=gs.fake_history)
-    app = create_app(cas_dir=cas, holdings_dir=holdings, groww_dir=groww_dir, **network)
+    app = create_app(holdings_dir=holdings, groww_dir=groww_dir, **network)
     client = TestClient(app, base_url="http://127.0.0.1")
 
     health = client.get("/health").json()
@@ -409,11 +398,11 @@ def test_groww_stocks_join_the_mutual_funds(dirs):
 
 
 def test_stock_reports_alone_are_a_groww_source(dirs):
-    cas, holdings, groww_dir = dirs
+    holdings, groww_dir = dirs
     gs.write_orders(groww_dir / gs.ORDERS_FILE)
     gs.write_holdings(groww_dir / gs.HOLDINGS_FILE)
     network = fake_network([])
     network.update(splits=gs.fake_splits, ticker_for_isin=gs.fake_ticker, equity_history=gs.fake_history)
-    app = create_app(cas_dir=cas, holdings_dir=holdings, groww_dir=groww_dir, **network)
+    app = create_app(holdings_dir=holdings, groww_dir=groww_dir, **network)
     body = TestClient(app, base_url="http://127.0.0.1").get("/health").json()
     assert body["source"] == "groww" and body["holdings"] == 5
