@@ -148,8 +148,20 @@ def test_shares_received_without_an_order(reports):
     child = holding(result, "CHILD")
     assert child.units == 100 and child.invested == 15000.0
     assert child.transactions[0].kind == TxnKind.SWITCH_IN
-    assert child.transactions[0].amount == 0                         # no money in or out
     assert child.transactions[0].date == LISTED
+
+
+def test_carved_out_cost_is_a_flow_between_parent_and_child(reports):
+    """The child's cost left the parent on the listing day. Each holding's own return
+    is then measured on what it really cost, and the pair nets to zero for the portfolio."""
+    result = load(reports)
+    child, parent = holding(result, "CHILD"), next(h for h in result.portfolio.holdings if h.isin == "INE000B01011")
+    cost_in = child.transactions[0]
+    cost_out = [t for t in parent.transactions if t.kind == TxnKind.SWITCH_OUT]
+    assert cost_in.amount == 15000.0 and cost_in.signed_cashflow == -15000.0
+    assert len(cost_out) == 1 and cost_out[0].date == LISTED and cost_out[0].signed_cashflow == 15000.0
+    assert not cost_out[0].units                     # no shares left the parent
+    assert parent.units == holding(result, parent.name.split()[0]).units
 
 
 def test_demerger_cost_is_carved_out_of_the_parent(reports):

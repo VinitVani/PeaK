@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 
+from .classify import classify_listed
 from .groww import GrowwFormatError, read_rows, statement_range
 from .models import AssetClass, Holding, HoldingKind, Portfolio, Txn, TxnKind
 
@@ -227,7 +228,7 @@ def build(orders: list[Order], held: dict[str, Held], splits: SplitsFn, ticker_f
         fifo_cost[isin] = cost
         name = held[isin].name if isin in held else latest.name
         out.portfolio.holdings.append(Holding(
-            name=name, kind=HoldingKind.STOCK, asset_class=AssetClass.EQUITY, isin=isin,
+            name=name, kind=HoldingKind.STOCK, asset_class=classify_listed(name), isin=isin,
             symbol=symbol, source=SOURCE, units=round(max(units, 0.0), 6),
             invested=held[isin].buy_value if isin in held else None, transactions=txns,
         ))
@@ -245,7 +246,7 @@ def build(orders: list[Order], held: dict[str, Held], splits: SplitsFn, ticker_f
         series = history(ticker)
         listed = min(series) if series else as_of
         out.portfolio.holdings.append(Holding(
-            name=h.name, kind=HoldingKind.STOCK, asset_class=AssetClass.EQUITY, isin=isin,
+            name=h.name, kind=HoldingKind.STOCK, asset_class=classify_listed(h.name), isin=isin,
             symbol=ticker.rsplit(".", 1)[0], source=SOURCE, units=h.quantity, invested=h.buy_value,
             transactions=[Txn(date=listed, kind=TxnKind.SWITCH_IN, amount=0.0, units=h.quantity, nav=0.0,
                               description="Received without an order (e.g. a demerger)")],
@@ -255,6 +256,15 @@ def build(orders: list[Order], held: dict[str, Held], splits: SplitsFn, ticker_f
                    if p in held and abs((c - held[p].buy_value) - h.buy_value) <= CARVE_OUT_TOLERANCE * h.buy_value]
         if len(parents) == 1:
             out.carve_outs.append(CarveOut(parent_isin=parents[0], child_isin=isin, on=listed, amount=h.buy_value))
+            # The carved-out cost is money that left the parent and entered the new
+            # shares, so each holding's own return is measured on what it really cost.
+            # The two flows cancel at portfolio level.
+            child = out.portfolio.holdings[-1]
+            child.transactions[0].amount = h.buy_value
+            parent = next(x for x in out.portfolio.holdings if x.isin == parents[0])
+            parent.transactions.append(Txn(date=listed, kind=TxnKind.SWITCH_OUT, amount=h.buy_value, units=None,
+                                           description=f"Cost carved out to {h.name}"))
+            parent.transactions.sort(key=lambda t: t.date)
         else:
             out.portfolio.warnings.append(
                 f"{h.name} arrived without an order; its cost could not be traced to another holding.")

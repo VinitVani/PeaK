@@ -28,7 +28,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from .classify import classify
-from .models import Holding, HoldingKind, Portfolio, Txn, TxnKind
+from .models import Holding, HoldingKind, Portfolio, Txn, TxnKind, fifo_cost
 
 SOURCE = "groww"
 
@@ -379,8 +379,8 @@ def monthly_positions(portfolio: Portfolio, history: HistoryFn, today: date) -> 
     Built from the transactions, so it is exact for every month the statement
     covers. A fund appears in every month it is held. The month it is fully
     redeemed is included with zero value so the exit is booked as money out;
-    months after that are omitted until it is bought again. `invested` follows the engine's cost basis rule: purchases minus
-    redemption proceeds, never below zero.
+    months after that are omitted until it is bought again. `invested` is the
+    cost of the units still held, first-in-first-out, the same rule as stocks.
     """
     from .market import nav_on
 
@@ -398,8 +398,8 @@ def monthly_positions(portfolio: Portfolio, history: HistoryFn, today: date) -> 
                 - sum(t.units or 0 for t in done if t.kind == TxnKind.SELL)
             if abs(units) < UNIT_TOLERANCE:
                 units = 0.0
-            invested = max(sum(t.amount for t in done if t.kind == TxnKind.BUY)
-                           - sum(t.amount for t in done if t.kind == TxnKind.SELL), 0.0)
+            fifo = fifo_cost(done)
+            invested = fifo[1] if fifo is not None else 0.0
             priced = nav_on(series, when)
             if priced is None:
                 raise ValueError(f"No NAV within 10 days of {when} for AMFI code {h.amfi_code}")

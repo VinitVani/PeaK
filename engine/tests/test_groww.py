@@ -90,6 +90,41 @@ def test_cost_basis_comes_from_transactions_not_zero(statement):
     assert holding(p, "Alpha").cost_basis == pytest.approx(3000.0)
 
 
+PARTIAL_SALE = [
+    ("Delta Flexi Cap Fund Direct Growth", "PURCHASE", "10.00", "100.00", "1,000", "05 Apr 2024"),
+    ("Delta Flexi Cap Fund Direct Growth", "PURCHASE", "10.00", "200.00", "2,000", "06 May 2024"),
+    ("Delta Flexi Cap Fund Direct Growth", "REDEEM", "10.00", "300.00", "3,000", "05 Jun 2024"),
+]
+
+
+def test_cost_after_a_partial_sale_is_the_cost_of_what_is_left(tmp_path):
+    """Selling the first 10 units leaves the 10 bought for 2,000. "Purchases minus sale
+    proceeds" would call that holding free: 3,000 - 3,000 = 0."""
+    path = tmp_path / FILENAME
+    write_groww_xlsx(path, rows=PARTIAL_SALE)
+    p = groww.parse_order_history(path)
+    delta = holding(p, "Delta")
+    assert delta.units == pytest.approx(10.0)
+    assert delta.cost_basis == pytest.approx(2000.0)
+
+    delta.amfi_code = "401"
+    months = groww.monthly_positions(p, lambda _code: flat_history(300.0), date(2024, 7, 15))[0]["months"]
+    by_month = {m["month"]: m for m in months}
+    assert by_month["2024-05"]["invested"] == pytest.approx(3000.0)
+    assert by_month["2024-06"]["invested"] == pytest.approx(2000.0)
+    assert by_month["2024-06"]["value"] == pytest.approx(3000.0)
+
+
+def test_a_fund_sold_at_a_loss_leaves_no_cost_behind(tmp_path):
+    path = tmp_path / FILENAME
+    write_groww_xlsx(path, rows=[
+        ("Beta Liquid Fund Direct Growth", "PURCHASE", "4.00", "2500.00", "10,000", "10 Apr 2024"),
+        ("Beta Liquid Fund Direct Growth", "REDEEM", "4.00", "2250.00", "9,000", "10 Oct 2024"),
+    ])
+    beta = holding(groww.parse_order_history(path), "Beta")
+    assert beta.units == 0 and beta.cost_basis == 0.0
+
+
 def test_value_uses_last_transaction_nav_until_refreshed(statement):
     alpha = holding(groww.parse_order_history(statement), "Alpha")
     assert alpha.nav == 120.0

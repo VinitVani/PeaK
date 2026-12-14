@@ -22,16 +22,22 @@ from .models import AssetClass, Holding, HoldingKind, Portfolio
 MFAPI_BASE = "https://api.mfapi.in/mf"
 TIMEOUT = 20
 
-#: Full NAV series are large (10k+ points) and stable within a run, so they are
-#: held in memory rather than round-tripped through SQLite per lookup.
-_NAV_SERIES_CACHE: dict[str, dict[date, float]] = {}
+#: Full NAV series are large (10k+ points), so they are held in memory rather than
+#: round-tripped through SQLite per lookup. Each is kept for the day it was fetched:
+#: the service runs for weeks, and a series that never refreshed would leave the
+#: current month without a price.
+_NAV_SERIES_CACHE: dict[str, tuple[date, dict[date, float]]] = {}
+
+
+def _fresh(cache: dict[str, tuple[date, dict[date, float]]], key: str) -> dict[date, float] | None:
+    hit = cache.get(key)
+    return hit[1] if hit is not None and hit[0] == date.today() else None
 
 # MFAPI's scheme_category is authoritative — prefer it over name keywords.
 _CATEGORY_MAP = [
     ("gold", AssetClass.GOLD),
     ("silver", AssetClass.GOLD),
     ("fof overseas", AssetClass.INTERNATIONAL),
-    ("index funds", AssetClass.EQUITY),
     ("equity scheme", AssetClass.EQUITY),
     ("debt scheme", AssetClass.DEBT),
     ("hybrid scheme", AssetClass.HYBRID),
@@ -98,10 +104,17 @@ def nav_history(amfi_code: str) -> dict[date, float]:
     Cached in memory per process; the series only grows by one point a day so
     re-fetching within a run is waste.
     """
-    if amfi_code in _NAV_SERIES_CACHE:
-        return _NAV_SERIES_CACHE[amfi_code]
+    cached = _fresh(_NAV_SERIES_CACHE, amfi_code)
+    if cached is not None:
+        return cached
 
-    payload = _get(f"{MFAPI_BASE}/{amfi_code}", timeout=60).json()
+    try:
+        payload = _get(f"{MFAPI_BASE}/{amfi_code}", timeout=60).json()
+    except requests.RequestException:
+        stale = _NAV_SERIES_CACHE.get(amfi_code)
+        if stale is None:
+            raise
+        return stale[1]  # mfapi.in is down: yesterday's series beats none
     if payload.get("status") != "SUCCESS" or not payload.get("data"):
         raise MarketDataError(f"No NAV history for AMFI code {amfi_code}")
 
@@ -115,7 +128,7 @@ def nav_history(amfi_code: str) -> dict[date, float]:
     if not series:
         raise MarketDataError(f"NAV history for {amfi_code} contained no usable rows")
 
-    _NAV_SERIES_CACHE[amfi_code] = series
+    _NAV_SERIES_CACHE[amfi_code] = (date.today(), series)
     return series
 
 
@@ -164,7 +177,7 @@ def latest_equity_price(symbol: str) -> tuple[date, float]:
     raise MarketDataError(f"No price found for {symbol} on NSE or BSE")
 
 
-_EQUITY_SERIES_CACHE: dict[str, dict[date, float]] = {}
+_EQUITY_SERIES_CACHE: dict[str, tuple[date, dict[date, float]]] = {}
 
 
 def _quiet_yfinance():
@@ -176,8 +189,9 @@ def _quiet_yfinance():
 def equity_history(ticker: str) -> dict[date, float]:
     """Daily closes for a Yahoo ticker (e.g. RELIANCE.NS), adjusted for splits and
     bonus issues but not for dividends. Cached per process."""
-    if ticker in _EQUITY_SERIES_CACHE:
-        return _EQUITY_SERIES_CACHE[ticker]
+    cached = _fresh(_EQUITY_SERIES_CACHE, ticker)
+    if cached is not None:
+        return cached
     import yfinance as yf
 
     _quiet_yfinance()
@@ -185,9 +199,12 @@ def equity_history(ticker: str) -> dict[date, float]:
         warnings.simplefilter("ignore")
         hist = yf.Ticker(ticker).history(period="max", auto_adjust=False)
     if hist is None or len(hist) == 0:
+        stale = _EQUITY_SERIES_CACHE.get(ticker)
+        if stale is not None:
+            return stale[1]  # Yahoo returned nothing this time: keep the last series
         raise MarketDataError(f"No price history for {ticker}")
     series = {idx.date(): float(close) for idx, close in hist["Close"].items() if close == close}
-    _EQUITY_SERIES_CACHE[ticker] = series
+    _EQUITY_SERIES_CACHE[ticker] = (date.today(), series)
     return series
 
 
@@ -224,6 +241,12 @@ def _reclassify(h: Holding, category: str | None) -> None:
     if not category:
         return
     lowered = category.lower()
+    # "Index Funds" and "ETFs" are wrappers, not asset classes: an SDL index fund is
+    # debt and a gold ETF is gold. The name already answered that, so only fill a gap.
+    if ("index" in lowered or "etf" in lowered) and "gold" not in lowered and "silver" not in lowered:
+        if h.asset_class == AssetClass.OTHER:
+            h.asset_class = AssetClass.EQUITY
+        return
     for needle, asset_class in _CATEGORY_MAP:
         if needle in lowered:
             h.asset_class = asset_class

@@ -76,6 +76,37 @@ class Txn:
         return self.kind in INFLOW_KINDS or self.kind in OUTFLOW_KINDS
 
 
+def fifo_cost(transactions: list[Txn], until: date | None = None) -> tuple[float, float] | None:
+    """(units still held, what those units cost) under first-in-first-out.
+
+    A sale uses up the oldest purchases first, which is how Indian capital gains
+    and every broker's "invested" figure work. Cost is the rupees actually paid,
+    so with no sales it equals the sum of purchases exactly.
+
+    Returns None when a purchase or sale has no unit count: lots cannot be
+    built, and the caller must not guess.
+    """
+    lots: list[list[float]] = []  # [units, cost per unit]
+    for t in sorted(transactions, key=lambda x: x.date):
+        if until is not None and t.date > until:
+            break
+        if t.kind in INFLOW_KINDS:
+            if not t.units:
+                return None
+            lots.append([abs(t.units), abs(t.amount) / abs(t.units)])
+        elif t.kind in (TxnKind.SELL, TxnKind.SWITCH_OUT):
+            if not t.units:
+                return None
+            left = abs(t.units)
+            while left > 1e-9 and lots:
+                take = min(left, lots[0][0])
+                lots[0][0] -= take
+                left -= take
+                if lots[0][0] <= 1e-9:
+                    lots.pop(0)
+    return sum(u for u, _ in lots), sum(u * c for u, c in lots)
+
+
 @dataclass
 class Holding:
     """One position — a mutual fund scheme, a stock, a bond, or an NPS scheme."""
@@ -115,6 +146,13 @@ class Holding:
             return self.invested
         if not self.transactions:
             return None
+        # The cost of the units still held. "Purchases minus sale proceeds" is
+        # not a cost: selling half of a fund that has doubled would leave a
+        # holding that appears to have cost nothing.
+        fifo = fifo_cost(self.transactions)
+        if fifo is not None:
+            return fifo[1] if self.units > 0 else 0.0
+        # No unit counts to build lots from: fall back to net money put in.
         net = 0.0
         for t in self.transactions:
             if t.kind in INFLOW_KINDS:

@@ -66,3 +66,49 @@ def test_http_errors_are_not_retried(monkeypatch):
     with pytest.raises(requests.HTTPError):
         market.mfapi_search("x")
     assert len(calls) == 1
+
+
+# --- price history is refreshed once a day -----------------------------------------
+
+
+def _history_payload(day: str, nav: str):
+    return {"status": "SUCCESS", "data": [{"date": day, "nav": nav}]}
+
+
+def test_nav_history_is_refetched_on_a_new_day(monkeypatch):
+    """The service runs for weeks. A series cached forever would leave the current
+    month without a price once it was more than ten days old."""
+    from datetime import date as real_date
+
+    market._NAV_SERIES_CACHE.clear()
+    payloads = [_history_payload("01-12-2026", "10.0"), _history_payload("02-12-2026", "11.0")]
+    calls = []
+
+    def fake_get(url, **_kwargs):
+        calls.append(url)
+        return FakeResponse(payloads[len(calls) - 1])
+
+    monkeypatch.setattr(market, "_get", fake_get)
+    first = market.nav_history("101")
+    assert market.nav_history("101") is first and len(calls) == 1     # same day: cached
+
+    class Tomorrow(real_date):
+        @classmethod
+        def today(cls):
+            return real_date(2099, 1, 1)
+
+    monkeypatch.setattr(market, "date", Tomorrow)
+    assert real_date(2026, 12, 2) in market.nav_history("101") and len(calls) == 2
+
+
+def test_yesterdays_history_is_kept_when_the_refetch_fails(monkeypatch):
+    from datetime import date as real_date
+
+    market._NAV_SERIES_CACHE.clear()
+    market._NAV_SERIES_CACHE["101"] = (real_date(2000, 1, 1), {real_date(2026, 12, 1): 10.0})
+
+    def down(url, **_kwargs):
+        raise requests.ConnectionError("no network")
+
+    monkeypatch.setattr(market, "_get", down)
+    assert market.nav_history("101") == {real_date(2026, 12, 1): 10.0}

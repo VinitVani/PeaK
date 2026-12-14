@@ -406,3 +406,34 @@ def test_stock_reports_alone_are_a_groww_source(dirs):
     app = create_app(holdings_dir=holdings, groww_dir=groww_dir, **network)
     body = TestClient(app, base_url="http://127.0.0.1").get("/health").json()
     assert body["source"] == "groww" and body["holdings"] == 5
+
+
+def test_returns_cover_funds_stocks_and_the_whole_portfolio(dirs):
+    holdings, groww_dir = dirs
+    write_groww_xlsx(groww_dir / FILENAME)
+    gs.write_orders(groww_dir / gs.ORDERS_FILE)
+    gs.write_holdings(groww_dir / gs.HOLDINGS_FILE)
+    network = fake_network([])
+    network.update(splits=gs.fake_splits, ticker_for_isin=gs.fake_ticker, equity_history=gs.fake_history)
+    app = create_app(holdings_dir=holdings, groww_dir=groww_dir, **network)
+    client = TestClient(app, base_url="http://127.0.0.1")
+
+    body = client.get("/returns").json()
+    report = client.get("/report").json()["report"]
+    assert body["portfolio"]["xirr_pct"] == report["totals"]["portfolio_xirr_pct"]
+    assert body["portfolio"]["first_flow"] == "2024-04-05"
+
+    funds = [r for r in body["holdings"] if r["kind"] == "mf"]
+    stocks = [r for r in body["holdings"] if r["kind"] == "stock"]
+    assert {r["amfi_code"] for r in funds} == {"101", "201", "301"}
+    assert stocks and all(r["ticker"] and r["aliases"] for r in stocks)
+    # Every figure matches the report row for the same holding.
+    by_name = {h["name"]: h["xirr_pct"] for h in report["holdings"]}
+    assert all(by_name[r["name"]] == r["xirr_pct"] for r in body["holdings"])
+    # A stock received in a demerger has a cost, so it has a return of its own.
+    child = next(r for r in stocks if r["name"].upper().startswith("CHILD"))
+    assert child["xirr_pct"] is not None
+
+
+def test_returns_never_leak_a_pan(client):
+    assert not PAN.search(client.get("/returns").text)

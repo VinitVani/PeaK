@@ -297,6 +297,52 @@ def create_app(
             "unmatched": unmatched,
         })
 
+    @app.get("/returns")
+    def returns() -> JSON:
+        """XIRR for every holding and for the whole portfolio, from every transaction date.
+
+        Funds carry `amfi_code`; stocks carry `ticker` and every symbol they are known
+        by, so the dashboard can join on identifiers and never on a display name.
+        """
+        loaded = current()
+        p = loaded.portfolio
+        tickers = loaded.stocks.tickers if loaded.stocks else {}
+        aliases = loaded.stocks.aliases if loaded.stocks else {}
+
+        def pct(rate: float | None) -> float | None:
+            return round(rate * 100, 2) if rate is not None else None
+
+        rows = []
+        for h in p.holdings:
+            flows = [t.date for t in h.transactions if t.is_cashflow]
+            is_stock = h.kind.value == "stock"
+            rows.append({
+                "name": h.name,
+                "kind": "stock" if is_stock else "mf",
+                "amfi_code": h.amfi_code,
+                "ticker": tickers.get(h.isin or "") if is_stock else None,
+                "aliases": aliases.get(h.isin or "", [h.symbol] if h.symbol else []) if is_stock else [],
+                "held": h.value > 0,
+                "xirr_pct": pct(analytics.holding_xirr(h, p.as_of)),
+                "first_flow": min(flows).isoformat() if flows else None,
+            })
+        rate, covered, excluded = analytics.portfolio_xirr(p)
+        all_flows = [t.date for h in p.holdings if h.has_transaction_history
+                     for t in h.transactions if t.is_cashflow]
+        return JSON({
+            "source": loaded.source,
+            "as_of": p.as_of.isoformat(),
+            "portfolio": {
+                "xirr_pct": pct(rate),
+                "first_flow": min(all_flows).isoformat() if all_flows else None,
+                "covers_value": round(covered, 2),
+                "covers_value_inr": analytics.inr(covered),
+                "excludes_value": round(excluded, 2),
+                "excludes_value_inr": analytics.inr(excluded),
+            },
+            "holdings": rows,
+        })
+
     @app.post("/reload")
     def reload(body: Reload | None = None) -> JSON:
         chosen = (body.source if body else None) or requested
