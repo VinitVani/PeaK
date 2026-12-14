@@ -117,10 +117,6 @@ export const reviews = sqliteTable("reviews", {
 });
 
 export type Holding = typeof holdings.$inferSelect;
-export type Snapshot = typeof snapshots.$inferSelect;
-export type SnapshotEntry = typeof snapshotEntries.$inferSelect;
-export type PriceCacheRow = typeof priceCache.$inferSelect;
-
 // Look-through (see src/lib/fund-portfolios.ts).
 export const lookthroughLinks = sqliteTable("lookthrough_links", {
   key: text("key").primaryKey(), // mf:<scheme code> | ticker:<symbol> | fof:<normalised fund name>

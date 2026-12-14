@@ -16,7 +16,7 @@ npm run dev          # terminal 2: the dashboard, http://localhost:3000
 npm test             # the dashboard's tests
 ```
 
-The engine takes about half a minute to load after it starts. Until then Portfolio says
+The engine takes about half a minute to load after it starts. Until then Holdings says
 the sync is waiting for it.
 
 To look around before using your own data, tick "Demo profile" when creating a profile
@@ -28,7 +28,7 @@ To look around before using your own data, tick "Demo profile" when creating a p
    order history and the Stocks holdings statement. Choose a start date before your first
    investment.
 2. Put the three files in `../engine/data/groww/`.
-3. On **Portfolio**, press **Sync from Groww**, read the preview, then **Apply sync**.
+3. On **Holdings**, press **Sync from Groww**, read the preview, then **Apply sync**.
 
 The sync makes the profile an exact copy of the reports: it adds what is new, archives
 what you have sold, removes anything that does not come from Groww, and rewrites every
@@ -37,13 +37,13 @@ month. Running it twice changes nothing. Do it after you buy or sell, and near m
 Between syncs, prices refresh every day, so values stay current. Units do not: a purchase
 shows up after the next sync.
 
-## The five pages
+## The four pages
 
-- **Today**: net worth, what moved today, this week and this month, and what needs attention.
-- **Portfolio**: every holding, allocation against your targets, and the Groww sync.
-  **Look-through** and each holding's own page open from here.
-- **Plan**: rebalancing, your goal, and an estimate of tax on unrealised gains.
-- **History**: net worth, contributions and returns month by month.
+- **Home**: net worth, what moved today, this week and this month, how it has moved
+  since you started, and what needs attention.
+- **Holdings**: every holding in one table, allocation against your targets, and the
+  Groww sync. **Look-through** and each holding's own page open from here.
+- **Plan**: rebalancing towards your targets, and an estimate of tax on unrealised gains.
 - **Review**: a monthly review written by a local AI model from figures the app computed.
 
 ### Where the numbers come from
@@ -87,7 +87,7 @@ shows up after the next sync.
 - This is a lock for a personal machine / home network, not hardened for the public
   internet — don't expose it without HTTPS and a reverse proxy.
 
-## Every day: the Today page
+## Every day: the Home page
 
 The home screen is a daily briefing, not a monthly report:
 
@@ -104,19 +104,18 @@ The home screen is a daily briefing, not a monthly report:
   from the 90-day high, loss vs cost. A holding only appears when the amount is at least
   0.2% of net worth (min ₹1,000) — a 2% dip in a ₹5L fund outranks a 50% drop in a ₹2,000
   stock. One alert per holding; its other signals are folded in.
-- **Market pulse** — Nifty 50, Sensex, Nifty Midcap 100, gold ₹/g, USD/INR.
 - **Click any top tile** (Net worth, Latest move, This week, This month) to see what every
   holding contributed to that number — stocks, funds and ETFs — ranked, split by asset class, new money excluded, with a table view.
   Net worth shows gain since purchase; Latest move shows each holding's last one-day move
   (funds by NAV date).
-- **Up next** (when the next Groww sync is due) and a **check-in streak**.
+- **Up next**: when the next Groww sync is due.
 
 **Daily job.** While the app is running, at the time set in Settings (default 18:30 IST)
 it refreshes prices, records the day's values, and — if you connect a Telegram bot —
 sends a two-line digest to your phone. The scheduler starts with the server
 (`src/instrumentation.ts`), so restart `npm run dev` / `npm start` after upgrading.
 Keep the app running with `npm run build && npm start` under `launchd` for a truly
-hands-off daily record; opening the Today page also captures the day if the job hasn't.
+hands-off daily record; opening the Home page also captures the day if the job hasn't.
 
 **Telegram in two minutes.** Create a bot with **@BotFather** (copy the token), send
 your bot any message, get your chat id from **@userinfobot**, paste both in Settings →

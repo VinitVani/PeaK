@@ -53,7 +53,7 @@ export default async function ExposurePage({ searchParams }: PageProps<"/exposur
     return (
       <>
         <PageHeader eyebrow={`${profile.name} · Look-through`} title="What you own" />
-        <Empty icon={<IconLayers size={22} />} title="Nothing to look through yet" body="Sync your Groww reports first, from Portfolio." />
+        <Empty icon={<IconLayers size={22} />} title="Nothing to look through yet" body="Sync your Groww reports first, from Holdings." />
       </>
     );
   }
@@ -111,7 +111,7 @@ export default async function ExposurePage({ searchParams }: PageProps<"/exposur
         <Empty
           icon={<IconLayers size={22} />}
           title="No funds or shares to split"
-          body="Look-through splits the funds and shares that come from your Groww reports. Sync from Groww on Portfolio first."
+          body="Look-through splits the funds and shares that come from your Groww reports. Sync from Groww on Holdings first."
         />
       ) : !fetchedAny ? (
         <Empty

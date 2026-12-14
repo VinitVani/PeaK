@@ -2,29 +2,24 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { Breakdown, MoveRow } from "@/components/charts/move-breakdown";
 import { DailyChart } from "@/components/charts/daily-chart";
-import { DrawdownChart } from "@/components/charts/drawdown-chart";
-import { PeakTerrain } from "@/components/charts/peak-terrain";
+import { NetWorthChart } from "@/components/charts/net-worth-chart";
 import { IconAlert, IconArrowRight, IconBriefcase, IconCalendar, IconCheck } from "@/components/icons";
 import { Reveal } from "@/components/motion";
 import { ScrubProvider } from "@/components/scrub";
-import { Dial } from "@/components/streak-dial";
 import { TodayHero, type PeriodFigure } from "@/components/today-tiles";
 import { CaptureNowButton, TodayBootstrap } from "@/components/today-client";
-import { Badge, Delta, Empty, LinkButton, PageHeader, Section } from "@/components/ui";
+import { Empty, LinkButton, PageHeader, Section } from "@/components/ui";
 import { buildAlerts, nextSipDate, type Alert, type HoldingMove } from "@/lib/alerts";
-import { dailyRowCount, hasRowsToday, readAttribution, readBenchmark, readDailySeries, readHoldingPeaks, readStreak, type Attribution } from "@/lib/daily";
+import { dailyRowCount, hasRowsToday, readAttribution, readBenchmark, readDailySeries, readHoldingPeaks, type Attribution } from "@/lib/daily";
 import { pageConn } from "@/lib/db";
 import { dayMoveLabel } from "@/lib/finance";
 import { currentMonth, dateShort, inr, inrCompact, inrDelta, monthLabel, pct, pctDelta, timeLabel, todayIst } from "@/lib/format";
-import { readMarket } from "@/lib/market";
 import { lastFetchedAt } from "@/lib/prices";
 import { getLivePortfolio, getPortfolio, getSettings, listHoldings } from "@/lib/queries";
-import { ASSET_CLASS_LABELS } from "@/lib/types";
 
-export const metadata: Metadata = { title: "Today" };
+export const metadata: Metadata = { title: "Home" };
 
 /** "2026-01" → "Jan '26" for the terrain's floor labels. */
-const shortMonth = (m: string) => `${monthLabel(m).slice(0, 3)} '${m.slice(2, 4)}`;
 
 function greeting(): string {
   const h = Number(
@@ -107,26 +102,12 @@ export default async function TodayPage() {
   const periods = [readAttribution(db, "day", "Today", 0), readAttribution(db, "week", "1W", 7), readAttribution(db, "month", "1M", 30), readAttribution(db, "quarter", "3M", 90)];
   const [day, week, month, quarter] = periods;
   const peaks = readHoldingPeaks(db);
-  const market = readMarket(db);
   const bench = Object.fromEntries(
     readBenchmark(
       db,
       series.map((s) => s.date),
     ),
   );
-  const { streak, checkedInToday } = readStreak(db);
-
-  // Time underwater: distance below the performance index's own running high — flows are
-  // already excluded because it runs on `index`, not raw value. Needs some history to mean anything.
-  let runningMax = 0;
-  const drawdown =
-    series.length >= 8
-      ? series.map((s) => {
-          runningMax = Math.max(runningMax, s.index);
-          return { date: s.date, dd: runningMax > 0 ? (s.index / runningMax - 1) * 100 : 0 };
-        })
-      : [];
-
   // DAILY-01: capture when today has no values yet, or linked prices haven't been tried for 4h.
   // A fund NAV cached without its day move (fetched before funds reported one) hides the fund
   // from Latest move until the next refresh — re-fetch, at most hourly.
@@ -347,10 +328,10 @@ export default async function TodayPage() {
 
   return (
     <>
-      <TodayBootstrap profileId={profile.id} needsBackfill={dailyRowCount(db) === 0} needsCapture={needsCapture} checkedIn={checkedInToday} />
+      <TodayBootstrap profileId={profile.id} needsBackfill={dailyRowCount(db) === 0} needsCapture={needsCapture} />
 
       <PageHeader
-        eyebrow={`${profile.name} · Today`}
+        eyebrow={`${profile.name} · Home`}
         title={greeting()}
         subtitle={
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -361,19 +342,13 @@ export default async function TodayPage() {
                 <span className="text-muted">prices {timeLabel(fetchedAt)}</span>
               </>
             )}
-            {streak > 0 && (
-              <>
-                <span className="text-muted">·</span>
-                <Badge tone={streak >= 7 ? "good" : "accent"}>{streak}-day streak</Badge>
-              </>
-            )}
           </span>
         }
         action={
           <>
             <CaptureNowButton profileId={profile.id} />
             <LinkButton href="/portfolio" variant="secondary">
-              Full overview <IconArrowRight />
+              All holdings <IconArrowRight />
             </LinkButton>
           </>
         }
@@ -390,50 +365,20 @@ export default async function TodayPage() {
         }}
         figures={figures}
         breakdowns={breakdowns}
-        art={
-          p.series.length >= 2 ? (
-            <PeakTerrain
-              series={p.series.map((s) => ({ month: s.month, byClass: s.byClass }))}
-              summitLabel={`ATH ${inrCompact(Math.max(...p.series.map((s) => s.value), totalNow))}`}
-              monthLabels={[shortMonth(p.series[0].month), shortMonth(p.series.at(-1)!.month)]}
-              ariaLabel={`Net worth as a mountain range by asset class, ${monthLabel(p.series[0].month)} to ${monthLabel(p.latestMonth)}: ${inr(p.series[0].value)} to ${inr(totalNow)}.`}
-              classLabels={ASSET_CLASS_LABELS}
-            />
-          ) : undefined
-        }
       />
 
-      <Section label="Daily" title="Performance">
+      <Section label="Performance" title="How it has moved">
         {series.length >= 2 ? (
           <DailyChart series={series} bench={bench} />
         ) : (
           <p className="max-w-xl text-[13px] leading-relaxed text-ink-2">Daily history builds automatically from here — the chart appears once there are two days of values.</p>
         )}
 
-        <div className="mt-10 grid gap-x-12 gap-y-10 lg:grid-cols-2 [&>*]:min-w-0">
-          {drawdown.length >= 8 && <DrawdownChart data={drawdown} />}
-          <div className="min-w-0">
-            <header className="mb-4">
-              <h3 className="text-[14.5px] font-semibold tracking-tight">Discipline</h3>
-              <p className="mt-0.5 text-[12.5px] text-ink-2">Check-ins and data coverage — the habit behind the numbers.</p>
-            </header>
-            <Dial
-              value={streak}
-              max={30}
-              label="Check-in streak"
-              sub={streak > 0 ? `${streak} day${streak === 1 ? "" : "s"} in a row · capture runs on its own each evening` : "Opens count once a day"}
-            />
-            <div className="mt-5 space-y-1.5 font-mono text-[11px] text-muted tnum">
-              <p>
-                {series.length} day{series.length === 1 ? "" : "s"} of daily history
-              </p>
-              <p>
-                {live.covered} of {p.holdings.length} holdings priced live
-              </p>
-              {checkedInToday && <p>Checked in today</p>}
-            </div>
+        {p.series.length >= 2 && (
+          <div className="mt-12 min-w-0">
+            <NetWorthChart series={p.series} />
           </div>
-        </div>
+        )}
       </Section>
       </ScrubProvider>
 
@@ -462,35 +407,6 @@ export default async function TodayPage() {
 
         <div className="min-w-0">
           <Reveal delay={80}>
-            <Section
-              title="Market pulse"
-              meta={<span className="font-mono text-[11px] text-muted">{market[0]?.priceDate ? `As of ${dateShort(market[0].priceDate)}` : "Indices, gold and the rupee"}</span>}
-            >
-              <ul className="divide-y divide-line">
-                {market.map((mk, i) => (
-                  <Reveal as="li" key={mk.symbol} delay={i * 50} className="flex items-center justify-between gap-3 py-2.5 text-[13px] first:pt-0 last:pb-0">
-                    <span className="min-w-0 truncate text-ink-2">{mk.label}</span>
-                    <span className="tnum text-right">
-                      <span className="font-medium">
-                        {mk.price === null
-                          ? "—"
-                          : mk.kind === "fx"
-                            ? mk.price.toFixed(2)
-                            : mk.price.toLocaleString("en-IN", {
-                                maximumFractionDigits: 0,
-                              })}
-                      </span>
-                      <span className="ml-2 inline-block w-16 text-right">
-                        <Delta value={mk.dayChangePct} text={mk.dayChangePct === null ? "—" : pctDelta(mk.dayChangePct)} className="text-[12px]" />
-                      </span>
-                    </span>
-                  </Reveal>
-                ))}
-              </ul>
-            </Section>
-          </Reveal>
-
-          <Reveal delay={160} className="mt-12">
             <Section title="Up next" meta={sipMonthTotal ? <span className="font-mono text-[11px] text-muted">{inrCompact(sipMonthTotal)} of SIPs each month</span> : undefined}>
             <ul className="divide-y divide-line">
               {upcoming.map((s) => (

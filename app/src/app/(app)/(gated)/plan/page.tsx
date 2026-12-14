@@ -1,16 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CounterfactualChart } from "@/components/charts/counterfactual-chart";
-import { GoalFan } from "@/components/charts/goal-fan";
 import { IconArrowRight, IconBriefcase, IconCalendar } from "@/components/icons";
 import { CountUp, Reveal } from "@/components/motion";
 import { PlanTax } from "@/components/plan-tax";
 import { RebalanceClient } from "@/components/rebalance-client";
 import { Empty, Figure, FigureRow, LinkButton, PageHeader, Section } from "@/components/ui";
-import { readBenchmark, readDailySeries } from "@/lib/daily";
 import { pageConn } from "@/lib/db";
-import { currentMonth, inrCompact, monthLabel, todayIst } from "@/lib/format";
-import { buildRebalancePlan, counterfactual, estimateReturns, projectGoal, type ClassPosition, type GoalProjection } from "@/lib/plan";
+import { inrCompact, todayIst } from "@/lib/format";
+import { buildRebalancePlan, type ClassPosition } from "@/lib/plan";
 import { getHoldingEntries, getLivePortfolio, getPortfolio, getSettings, listHoldings } from "@/lib/queries";
 import { buildTaxView, holdingTax, isListedEquity, TAX_RULES, type HoldingTaxRow } from "@/lib/tax";
 import { ASSET_CLASS_LABELS } from "@/lib/types";
@@ -20,17 +17,10 @@ export const metadata: Metadata = { title: "Plan" };
 const inlineLink =
   "text-accent hover:underline rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 
-/** Whole months from "YYYY-MM" to "YYYY-MM" (calendar arithmetic, zone-free). */
-const monthsUntil = (from: string, to: string) => {
-  const [fy, fm] = from.split("-").map(Number);
-  const [ty, tm] = to.split("-").map(Number);
-  return (ty - fy) * 12 + (tm - fm);
-};
-
 export default async function PlanPage() {
   const conn = await pageConn();
   if (!conn) return null;
-  const { db, profile } = conn;
+  const { profile } = conn;
   const today = todayIst();
 
   const holdings = await listHoldings();
@@ -63,28 +53,7 @@ export default async function PlanPage() {
   const hasTargets = Object.values(settings.targets).some((t) => (t ?? 0) > 0);
   const driftBefore = hasTargets ? buildRebalancePlan(positions, settings.targets, 0, false).driftBefore : null;
 
-  // ---- Index counterfactual: real daily flows replayed through the benchmark ----
-  const series = readDailySeries(db);
-  const bench = readBenchmark(
-    db,
-    series.map((s) => s.date),
-  );
-  const cf = counterfactual(series, bench);
-
-  // ---- Goal projection ----
   const goal = settings.goal;
-  const startMonth = currentMonth();
-  let projection: GoalProjection | null = null;
-  if (goal) {
-    const estimate = estimateReturns(p.series);
-    // Planned monthly investing, else the average of the last ≤6 recorded contributions.
-    const recent = p.series
-      .map((s) => s.contribution)
-      .filter((c): c is number => c !== null)
-      .slice(-6);
-    const monthly = goal.monthly ?? (recent.length > 0 ? Math.max(0, recent.reduce((t, c) => t + c, 0) / recent.length) : 0);
-    projection = projectGoal({ startValue: totalNow, monthly, estimate, targetAmount: goal.amount });
-  }
 
   // ---- Tax lens: FIFO lots for every listed-equity holding with an unbroken units chain ----
   const equityHoldings = p.holdings.filter((h) => h.isActive && isListedEquity(h));
@@ -137,40 +106,6 @@ export default async function PlanPage() {
         </Reveal>
       </Section>
 
-      <Section label="Benchmark" title="The index test">
-        <Reveal delay={70} className="min-w-0">
-          {cf ? (
-            <CounterfactualChart cf={cf} />
-          ) : (
-            <p className="max-w-xl text-[13.5px] leading-relaxed text-ink-2">
-              Needs about two weeks of benchmark history — it builds automatically with the daily capture.
-            </p>
-          )}
-        </Reveal>
-      </Section>
-
-      <Section label="Goal" title="Where this is going">
-        <Reveal delay={70} className="min-w-0">
-          {goal && projection ? (
-            <>
-              <GoalFan projection={projection} target={goal.amount} startMonth={startMonth} />
-              {goal.date && <GoalDateLine reachP50={projection.reach.p50} targetMonths={monthsUntil(startMonth, goal.date)} dateLabel={monthLabel(goal.date)} />}
-            </>
-          ) : (
-            <div>
-              <p className="max-w-xl text-[13.5px] leading-relaxed text-ink-2">
-                Name a target amount and this section projects when your own history&apos;s returns get you there — a range, never a promise.
-              </p>
-              <div className="mt-4">
-                <LinkButton href="/settings" variant="secondary">
-                  Set a goal
-                </LinkButton>
-              </div>
-            </div>
-          )}
-        </Reveal>
-      </Section>
-
       <Section label="Tax" title="If you sold today">
         <Reveal delay={70} className="min-w-0">
           <PlanTax view={taxView} today={today} />
@@ -178,17 +113,4 @@ export default async function PlanPage() {
       </Section>
     </>
   );
-}
-
-/** One sentence placing the median reach against the owner's own target month. */
-function GoalDateLine({ reachP50, targetMonths, dateLabel }: { reachP50: number | null; targetMonths: number; dateLabel: string }) {
-  const text =
-    reachP50 === null
-      ? `The median path does not reach the goal within the horizon — behind your ${dateLabel} target.`
-      : reachP50 === targetMonths
-        ? `The median path lands right on your ${dateLabel} target.`
-        : reachP50 < targetMonths
-          ? `On the median path you would get there about ${targetMonths - reachP50} month${targetMonths - reachP50 === 1 ? "" : "s"} ahead of your ${dateLabel} target.`
-          : `On the median path you would get there about ${reachP50 - targetMonths} month${reachP50 - targetMonths === 1 ? "" : "s"} behind your ${dateLabel} target.`;
-  return <p className="mt-4 text-[13.5px] leading-relaxed text-ink-2">{text}</p>;
 }

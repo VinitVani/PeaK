@@ -2,7 +2,6 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { checkInAction } from "@/lib/actions";
 import { IconRefresh } from "./icons";
 import { Button } from "./ui";
 
@@ -17,14 +16,13 @@ const postDaily = (profileId: string, action: "backfill" | "capture") =>
  * Keeps the Today page alive without a server job: records the daily check-in, builds
  * history on first visit, and captures today's values when they're missing or old.
  */
-export function TodayBootstrap({ profileId, needsBackfill, needsCapture, checkedIn }: { profileId: string; needsBackfill: boolean; needsCapture: boolean; checkedIn: boolean }) {
+export function TodayBootstrap({ profileId, needsBackfill, needsCapture }: { profileId: string; needsBackfill: boolean; needsCapture: boolean }) {
   const router = useRouter();
   const [status, setStatus] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     const run = async () => {
-      if (!checkedIn) void checkInAction(profileId);
       if (!needsBackfill && !needsCapture) return;
       try {
         if (needsBackfill) {

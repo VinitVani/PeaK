@@ -1,25 +1,21 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AllocationBars } from "@/components/charts/allocation-bars";
-import { EquityMix, type MixSegment } from "@/components/charts/equity-mix";
-import { HoldingBars, type BarRow } from "@/components/charts/holding-bars";
-import { HoldingsTreemap, type TreemapItem } from "@/components/charts/holdings-treemap";
 import { GrowwSyncSection, GrowwSyncUnavailable } from "@/components/groww-sync-section";
 import { IconAlert, IconArrowRight, IconBriefcase, IconCheck } from "@/components/icons";
 import { CountUp, Reveal } from "@/components/motion";
 import { RefreshPrices } from "@/components/refresh-prices";
 import { Badge, ClassDot, Delta, Empty, Figure, FigureRow, LinkButton, PageHeader, Section, Td, Th } from "@/components/ui";
-import { readAttribution } from "@/lib/daily";
 import { pageConn } from "@/lib/db";
 import { dayMoveLabel, type HoldingSummary, type LiveView, type Portfolio } from "@/lib/finance";
 import { currentMonth, dateShort, inr, inrDelta, inrPrecise, monthLabel, pct, pctDelta, timeLabel } from "@/lib/format";
-import { buildInsights, PASSIVE_RE, type Insight } from "@/lib/insights";
+import { buildInsights, type Insight } from "@/lib/insights";
 import { lastFetchedAt } from "@/lib/prices";
 import { SOURCE_LABELS, engineHealth } from "@/lib/engine";
 import { getLivePortfolio, getPortfolio, getSettings, listHoldings } from "@/lib/queries";
 import { ASSET_CLASSES, ASSET_CLASS_LABELS, HOLDING_TYPE_LABELS, type AssetClass } from "@/lib/types";
 
-export const metadata: Metadata = { title: "Portfolio" };
+export const metadata: Metadata = { title: "Holdings" };
 
 const SYNC_ERRORS: Record<string, string> = {
   demo: "Groww funds can't be synced into a demo profile. Switch to your own profile first.",
@@ -89,9 +85,6 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
   const conn = await pageConn();
   if (!conn) return null;
   const { db, profile } = conn;
-  // CALC-25: read the day's move from the same ledger split Today uses, so one holding can't
-  // be "+₹3K" here and "+₹2.2K" there.
-  const dayAttr = readAttribution(db, "day", "Today", 0);
   const { sync, synced, sync_error, sync_reason } = await searchParams;
   const syncError =
     typeof sync_error === "string" && SYNC_ERRORS[sync_error]
@@ -159,44 +152,12 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
   const costedNow = valued.filter((h) => h.invested > 0);
   const costedInvestedNow = costedNow.reduce((sum, h) => sum + h.invested, 0);
   const totalGainPctNow = costedInvestedNow > 0 ? (costedNow.reduce((sum, h) => sum + (h.now - h.invested), 0) / costedInvestedNow) * 100 : null;
-  // CALC-16: allocation on the same live basis as the treemap and weights.
+  // CALC-16: allocation on the same live basis as the weights in the table.
   const allocation = ASSET_CLASSES.map((c) => {
     const value = valued.filter((h) => h.assetClass === c).reduce((s, h) => s + h.now, 0);
     return { assetClass: c, value, pct: totalNow > 0 ? (value / totalNow) * 100 : 0, target: settings.targets[c] };
     // CALC-21: a class with a target but nothing in it still gets a row, so the gap is visible.
   }).filter((r) => r.value > 0 || r.target !== undefined);
-  const treemapItems: TreemapItem[] = valued
-    .filter((h) => h.now > 0)
-    .map((h) => ({ holdingId: h.id, name: h.name, size: h.now, assetClass: h.assetClass, pct: (h.now / totalNow) * 100 }));
-  const gainRows: BarRow[] = valued
-    .filter((h) => h.assetClass !== "cash" && h.invested > 0)
-    .map((h) => ({ id: h.id, name: h.name, pct: ((h.now - h.invested) / h.invested) * 100, amount: h.now - h.invested, sub: inr(h.now) }));
-  // CALC-25: same basis as Today's "Latest move" — each priced holding's own last one-day
-  // move (fund NAVs included). The ledger split is the fallback for unpriced portfolios.
-  const valuedById = new Map(valued.map((h) => [h.id, h]));
-  const liveRows = valued
-    .filter((h) => h.lv && h.lv.dayChangePct !== null)
-    .map((h) => ({ id: h.id, name: h.name, pct: h.lv!.dayChangePct!, amount: h.now - h.now / (1 + h.lv!.dayChangePct! / 100), sub: inr(h.now) }));
-  const todayRows: BarRow[] =
-    liveRows.length > 0
-      ? liveRows
-      : dayAttr.rows
-          .filter((r) => r.changePct !== null && valuedById.has(r.holdingId))
-          .map((r) => ({ id: r.holdingId, name: r.name, pct: r.changePct!, amount: r.change, sub: inr(valuedById.get(r.holdingId)!.now) }));
-
-  const equity = valued.filter((h) => h.assetClass === "equity");
-  const equityTotal = equity.reduce((s, h) => s + h.now, 0);
-  const seg = (key: string, label: string, color: string, pick: (h: (typeof equity)[number]) => boolean): MixSegment => {
-    const rows = equity.filter(pick);
-    return { key, label, color, value: rows.reduce((s, h) => s + h.now, 0), names: rows.map((h) => h.name) };
-  };
-  // UI-11: themed tokens instead of hard-coded hex.
-  const equitySegments: MixSegment[] = [
-    seg("index", "Index funds & ETFs", "var(--c-eq-index)", (h) => PASSIVE_RE.test(h.name)),
-    seg("active", "Active mutual funds", "var(--c-eq-active)", (h) => !PASSIVE_RE.test(h.name) && h.type === "mf"),
-    seg("stocks", "Direct stocks", "var(--c-eq-stocks)", (h) => !PASSIVE_RE.test(h.name) && h.type !== "mf"),
-  ];
-
   // Group holdings by asset class, largest class first.
   const groups = ASSET_CLASSES.map((c) => ({ assetClass: c, rows: p.holdings.filter((h) => h.assetClass === c) }))
     .filter((g) => g.rows.length > 0)
@@ -212,8 +173,8 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
   return (
     <>
       <PageHeader
-        eyebrow={`${profile.name} · Portfolio`}
-        title="Portfolio"
+        eyebrow={`${profile.name} · Holdings`}
+        title="Holdings"
         subtitle={
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span>Last update {monthLabel(p.latestMonth)}</span>
@@ -334,40 +295,11 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
         }
       >
         <Reveal delay={70} className="min-w-0">
-          <div className="grid gap-10 lg:grid-cols-2 items-start">
-            <div className="min-w-0">
-              <HoldingsTreemap items={treemapItems} />
-            </div>
-            <div className="min-w-0">
-              <PanelHeader title="Equity mix" subtitle="Index products vs. active funds vs. single stocks" />
-              <EquityMix segments={equitySegments} total={equityTotal} />
-            </div>
-          </div>
           {allocation.length > 0 && (
-            <div className="mt-10 min-w-0">
+            <div className="min-w-0">
               <PanelHeader title="Allocation vs target" subtitle="By asset class, at live values where available" />
               <AllocationBars rows={allocation} />
             </div>
-          )}
-        </Reveal>
-      </Section>
-
-      {/* Per-holding performance */}
-      <Section
-        label="Holdings"
-        title="What's working"
-      >
-        <Reveal delay={70} className="min-w-0 space-y-12">
-          <HoldingBars title="Gain since purchase" subtitle="Live value vs. what you paid, per holding." rows={gainRows} amountLabel="Gain" posLabel="Above cost" negLabel="Below cost" />
-          {todayRows.length > 0 && (
-            <HoldingBars
-              title="Latest move"
-              subtitle={liveRows.length > 0 ? `${dayMoveLabel(live)} — each holding's last one-day price move.` : `Market movement since ${dateShort(dayAttr.from!)} — new money excluded.`}
-              rows={todayRows}
-              amountLabel="Today"
-              posLabel="Up today"
-              negLabel="Down today"
-            />
           )}
         </Reveal>
       </Section>

@@ -12,8 +12,8 @@ outbound calls are price and fund lookups by code or name.
 
 ```
 peAk/
-├── app/      Next.js dashboard in five pages: Today, Portfolio, Plan,
-│             History and Review
+├── app/      Next.js dashboard in four pages: Home, Holdings, Plan and
+│             Review
 └── engine/   Python analytics engine: Groww import, XIRR, allocation, FIFO tax
               lots, fund look-through and 18 analysis tools, served to the
               dashboard by a local HTTP service (127.0.0.1 only)
@@ -32,9 +32,9 @@ Work in progress.
 
 | Part | State |
 |---|---|
-| Dashboard (`app/`) | Working, in five pages: Today, Portfolio, Plan, History and Review |
+| Dashboard (`app/`) | Working, in four pages: Home, Holdings, Plan and Review |
 | Engine (`engine/`) | Working: Groww funds and stocks, returns, tax, look-through and analysis tools, as a local service. 265 offline tests |
-| Groww sync | Working: funds matched to AMFI codes by NAV history; stock splits, bonuses and demergers handled and every quantity reconciled; synced from Portfolio with a preview first |
+| Groww sync | Working: funds matched to AMFI codes by NAV history; stock splits, bonuses and demergers handled and every quantity reconciled; synced from Holdings with a preview first |
 | Returns | Every holding and the total use the engine's transaction-dated XIRR |
 | Tax, allocation and look-through from the engine | Planned: the dashboard still uses its own versions |
 | "Ask" panel over the engine's analysis tools | Planned |
@@ -72,7 +72,7 @@ npm run dev         # terminal 2: dashboard on http://localhost:3000
 order history, the Stocks order history and the Stocks holdings statement, and
 put them in `engine/data/groww/`. The engine picks them up automatically;
 without them, it uses a synthetic demo portfolio. After buying or selling,
-download fresh reports and press Sync from Groww on Portfolio. Settings →
+download fresh reports and press Sync from Groww on Holdings. Settings →
 Analytics engine shows which one it is reading. Endpoints are listed in
 [`engine/README.md`](engine/README.md).
 

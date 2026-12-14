@@ -120,12 +120,6 @@ export function zeroTicks(values: number[], headroom = 1.35): { domain: [number,
   return { domain: [hasNeg ? -m : 0, hasPos ? m : 0], ticks, max: m };
 }
 
-/** Fewest decimals (max 3) that print every tick exactly, so labels never round to duplicates. */
-export function tickDecimals(ticks: number[]): number {
-  for (let d = 0; d < 3; d++) if (ticks.every((t) => Math.abs(Number(t.toFixed(d)) - t) < 1e-9)) return d;
-  return 3;
-}
-
 type LabelProps = { x?: number | string; y?: number | string; width?: number | string; height?: number | string; value?: unknown };
 
 /** End-of-bar value label on the outer end of the bar, whatever its sign. */

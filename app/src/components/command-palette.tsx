@@ -21,11 +21,10 @@ type Item = {
 };
 
 const PAGES: { label: string; href: string; keywords?: string }[] = [
-  { label: "Today", href: "/", keywords: "home start daily" },
-  { label: "Portfolio", href: "/portfolio", keywords: "holdings overview allocation funds groww sync assets" },
+  { label: "Home", href: "/", keywords: "home today start daily" },
+  { label: "Holdings", href: "/portfolio", keywords: "portfolio holdings allocation funds stocks groww sync" },
   { label: "Look-through", href: "/exposure", keywords: "exposure companies funds" },
-  { label: "Plan", href: "/plan", keywords: "plan rebalance goal tax what-if projection" },
-  { label: "History", href: "/history", keywords: "monthly updates snapshots charts net worth months" },
+  { label: "Plan", href: "/plan", keywords: "plan rebalance goal tax what-if" },
   { label: "Review", href: "/review", keywords: "monthly review ai" },
   { label: "Settings", href: "/settings", keywords: "targets prices telegram" },
   { label: "Profiles", href: "/profiles", keywords: "switch manage accounts" },

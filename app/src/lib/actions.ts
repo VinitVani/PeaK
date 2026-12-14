@@ -26,7 +26,7 @@ import {
   verifyAccount,
   verifySecret,
 } from "./auth";
-import { backfillHistory, captureToday, checkIn } from "./daily";
+import { backfillHistory, captureToday } from "./daily";
 import { actionConn, closeDb, dbForProfile } from "./db";
 import { seedDemo } from "./db/seed-demo.mjs";
 import { engineGrowwMonthly } from "./engine";
@@ -197,13 +197,6 @@ export async function rebuildHistory(fd: FormData) {
   await backfillHistory(db);
   revalidateAll();
   redirect("/settings?history=1");
-}
-
-export async function checkInAction(profileId: string) {
-  const { db, profile } = await actionConn();
-  if (profile.id !== profileId) return; // switched in another tab — don't record for the wrong profile
-  checkIn(db);
-  revalidateAll();
 }
 
 // ---------- Monthly review ----------

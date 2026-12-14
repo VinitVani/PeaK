@@ -1,5 +1,5 @@
 import { asc, desc, eq, sql } from "drizzle-orm";
-import { checkins, dailyValues, holdings, snapshots, snapshotEntries, type Db } from "./db";
+import { dailyValues, holdings, snapshots, snapshotEntries, type Db } from "./db";
 import { addDaysIso, todayIst } from "./format";
 import { readMarketHistory, writeMarketHistory } from "./market";
 import { FX_SYMBOL, GOLD_SYMBOL, TROY_OUNCE_GRAMS, fetchMfHistory, fetchYahooHistoryBatch, readPriceCache, type PricePoint } from "./prices";
@@ -315,27 +315,6 @@ export function readDailySeries(db: Db, days = HISTORY_DAYS): DailyPoint[] {
   return out;
 }
 
-/** Market change over the last N calendar days, measured from the nearest earlier point. */
-export function periodChange(series: DailyPoint[], days: number): { change: number; flows: number; pct: number | null; from: string } | null {
-  if (series.length < 2) return null;
-  const last = series[series.length - 1];
-  const cutoff = addDaysIso(last.date, -days);
-  let bi = 0;
-  for (let i = 0; i < series.length; i++) {
-    if (series[i].date <= cutoff) bi = i;
-    else break;
-  }
-  if (bi === series.length - 1) return null;
-  let change = 0;
-  let flows = 0;
-  for (let i = bi + 1; i < series.length; i++) {
-    change += series[i].market;
-    flows += series[i].flow;
-  }
-  const base = series[bi];
-  return { change, flows, pct: base.index > 0 ? (last.index / base.index - 1) * 100 : null, from: base.date };
-}
-
 export type AttrRow = { holdingId: number; name: string; assetClass: string; start: number; end: number; change: number; changePct: number | null; live: boolean };
 export type Attribution = {
   key: string;
@@ -440,31 +419,7 @@ export function readBenchmark(db: Db, dates: string[]): Map<string, number> {
   return forwardFill(readMarketHistory(db, BENCHMARK_SYMBOL), dates, { fillBefore: false });
 }
 
-// ---------- Check-ins ----------
-
-export function checkIn(db: Db): { streak: number; total: number; isNew: boolean } {
-  const today = todayIst();
-  const before = db.select().from(checkins).where(eq(checkins.date, today)).get();
-  if (!before) db.insert(checkins).values({ date: today }).onConflictDoNothing().run();
-  const { streak, total } = readStreak(db);
-  return { streak, total, isNew: !before };
-}
-
-/** Consecutive days checked in, counting back from today (or yesterday if not yet today). */
-export function readStreak(db: Db): { streak: number; total: number; checkedInToday: boolean } {
-  const today = todayIst();
-  const dates = db.select().from(checkins).orderBy(desc(checkins.date)).all().map((r) => r.date);
-  const checkedInToday = dates[0] === today;
-  let cursor = checkedInToday ? today : addDaysIso(today, -1);
-  let streak = 0;
-  for (const d of dates) {
-    if (d === cursor) {
-      streak++;
-      cursor = addDaysIso(cursor, -1);
-    } else if (d < cursor) break;
-  }
-  return { streak, total: dates.length, checkedInToday };
-}
+// ---------- One holding ----------
 
 export type HoldingDailyPoint = {
   date: string;

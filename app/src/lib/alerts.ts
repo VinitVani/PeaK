@@ -66,14 +66,14 @@ export function buildAlerts(i: AlertInputs): Alert[] {
     for (const p of i.cache.values()) if (p.successAt && (!newest || p.successAt > newest)) newest = p.successAt;
     const failing = Array.from(i.cache.values()).filter((p) => p.error).length;
     if (!newest) {
-      warn.push({ tone: "warn", title: "Prices couldn't be fetched", body: `None of your linked holdings has a live price yet. Check the tickers on the Portfolio page or refresh again.` });
+      warn.push({ tone: "warn", title: "Prices couldn't be fetched", body: `None of your linked holdings has a live price yet. Check them on the Holdings page or refresh again.` });
     } else {
       const ageH = (Date.now() - new Date(newest).getTime()) / 3600000;
       if (ageH > 36) {
         const days = Math.max(1, Math.round(ageH / 24)); // FMT-04
         warn.push({ tone: "warn", title: "Prices are stale", body: `The last successful refresh was ${days} day${days === 1 ? "" : "s"} ago. Refresh to bring today's values up to date.` });
       } else if (failing > 0) {
-        warn.push({ tone: "warn", title: `${failing} price${failing === 1 ? "" : "s"} failed to refresh`, body: `Those holdings are showing their last good price. See Portfolio for details.`, href: "/portfolio" });
+        warn.push({ tone: "warn", title: `${failing} price${failing === 1 ? "" : "s"} failed to refresh`, body: `Those holdings are showing their last good price. See Holdings for details.`, href: "/portfolio" });
       }
     }
   }

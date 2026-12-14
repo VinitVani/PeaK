@@ -39,15 +39,6 @@ export const ASSET_CLASS_LABELS: Record<AssetClass, string> = {
 
 // Fixed categorical slot per asset class (never reassigned by rank).
 // Light/dark are the validated dataviz palette steps.
-export const ASSET_CLASS_COLOR: Record<AssetClass, { light: string; dark: string }> = {
-  equity: { light: "#2a78d6", dark: "#3987e5" },
-  debt: { light: "#eb6834", dark: "#d95926" },
-  cash: { light: "#1baf7a", dark: "#199e70" },
-  hybrid: { light: "#eda100", dark: "#c98500" },
-  gold: { light: "#e87ba4", dark: "#d55181" },
-  other: { light: "#008300", dark: "#008300" },
-};
-
 export const PRICE_SOURCES = ["mfapi", "yahoo", "gold_spot"] as const;
 
 /** CALC-07: stock/ETF tickers must be NSE (.NS) or BSE (.BO) listings — every value in PeaK is in rupees. */

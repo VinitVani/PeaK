@@ -142,7 +142,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
                 )}
               </Field>
             </div>
-            <p className="text-[12px] text-muted">The model only receives the same numbers Portfolio shows — you can inspect them under every review — and every figure it writes back is checked against them.</p>
+            <p className="text-[12px] text-muted">The model only receives the same numbers Holdings shows — you can inspect them under every review — and every figure it writes back is checked against them.</p>
           </FormSection>
 
           <div className="py-6 border-b border-line flex flex-wrap gap-2">

@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { asc, desc, eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { activeDb, holdings, snapshots, snapshotEntries, type Db } from "./db";
 import { engineReturns, returnKey } from "./engine";
 import { GROWW_ONLY_NOTE } from "./groww-sync";
@@ -21,16 +21,6 @@ export async function listHoldings(includeInactive = false) {
 export async function getHolding(id: number) {
   const db = await activeDb();
   return db.select().from(holdings).where(eq(holdings.id, id)).get() ?? null;
-}
-
-export async function listSnapshots() {
-  const db = await activeDb();
-  return db.select().from(snapshots).orderBy(desc(snapshots.month)).all();
-}
-
-export async function getSnapshotEntries(snapshotId: number) {
-  const db = await activeDb();
-  return db.select().from(snapshotEntries).where(eq(snapshotEntries.snapshotId, snapshotId)).all();
 }
 
 export async function getSettings(): Promise<Settings> {

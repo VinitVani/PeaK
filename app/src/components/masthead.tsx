@@ -14,10 +14,9 @@ import { ProfileSwitcher } from "./profile-switcher";
  * Dashboards have sidebars; statements have mastheads.
  */
 const LINKS = [
-  { href: "/", label: "Today" },
-  { href: "/portfolio", label: "Portfolio" },
+  { href: "/", label: "Home" },
+  { href: "/portfolio", label: "Holdings" },
   { href: "/plan", label: "Plan" },
-  { href: "/history", label: "History" },
   { href: "/review", label: "Review" },
 ] as const;
 
